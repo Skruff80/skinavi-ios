@@ -1,0 +1,195 @@
+import Foundation
+
+/// Ampel einer Tour oder eines Abschnitts.
+public enum Verdict: Int, Comparable, Sendable {
+    case good = 0, caution, avoid
+
+    public var german: String {
+        switch self {
+        case .good: return "Gut"
+        case .caution: return "Mit Vorsicht"
+        case .avoid: return "Abraten"
+        }
+    }
+
+    public static func < (lhs: Verdict, rhs: Verdict) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+public struct SampleAssessment: Sendable, Equatable {
+    /// Index in `tour.samples`.
+    public var index: Int
+    public var verdict: Verdict
+    /// Geglättete Neigung (Median aus drei Stichproben).
+    public var slope: Double
+    /// Neigungsgrenze, die für diesen Punkt gilt (0 = keine Touren).
+    public var limit: Int
+    public var inCoreZone: Bool
+    public var level: DangerLevel?
+}
+
+public struct Reason: Sendable, Equatable {
+    public var verdict: Verdict
+    public var text: String
+}
+
+public struct TourAssessment: Sendable, Equatable {
+    public var verdict: Verdict
+    public var samples: [SampleAssessment]
+    public var reasons: [Reason]
+}
+
+/// Beurteilt eine Tour anhand von Lawinenbulletin, Wetter und Gelände.
+///
+/// Neigungsgrenzen in Anlehnung an die Grafische Reduktionsmethode:
+/// Stufe 1: 40°, Stufe 2: 40° (Kernzone 35°), Stufe 3: 35° (30°), Stufe 4: 30° (25°), Stufe 5: keine Touren.
+/// Oberer Bereich einer Stufe: Grenze 2° tiefer. Gelb ab 3° unter der Grenze.
+/// Liegt das Bulletin Kernzonen fest, gilt ausserhalb davon eine Stufe tiefer.
+/// Das Ergebnis ist eine Planungshilfe und ersetzt keine Beurteilung vor Ort.
+public struct AssessmentEngine: Sendable {
+    public var cautionMargin: Double = 3
+
+    public init() {}
+
+    public static func slopeLimit(level: DangerLevel, inCoreZone: Bool, subdivision: Subdivision?) -> Int {
+        if level == .veryHigh { return 0 }
+        let base: Int
+        switch level {
+        case .low, .moderate: base = 40
+        case .considerable: base = 35
+        case .high: base = 30
+        case .veryHigh: base = 0
+        }
+        var limit = base
+        if inCoreZone && level >= .moderate { limit -= 5 }
+        if subdivision == .plus { limit -= 2 }
+        return limit
+    }
+
+    public func assess(tour: Tour, bulletin: AvalancheBulletin?, weather: WeatherConditions?, at date: Date = Date()) -> TourAssessment {
+        let all = tour.samples
+        var samples: [SampleAssessment] = []
+        var reasons: [Reason] = []
+        var offset = 0
+
+        for part in tour.parts {
+            let smoothed = Self.medianSmoothed(part.map(\.slope))
+            for (i, s) in part.enumerated() {
+                let slope = smoothed[i]
+                var verdict = Verdict.good
+                var limit = 40
+                var inCore = false
+                var level: DangerLevel?
+                if let bulletin {
+                    let rating = bulletin.rating(at: s.h)
+                    inCore = bulletin.isInCoreZone(aspect: s.aspect, elevation: s.h)
+                    // Ausserhalb der Kernzone ist die Gefahr in der Regel tiefer als die Regionalstufe.
+                    let effective = (!bulletin.problems.isEmpty && !inCore) ? rating.level.lowered : rating.level
+                    level = effective
+                    limit = Self.slopeLimit(level: effective, inCoreZone: inCore,
+                                            subdivision: inCore ? rating.subdivision : nil)
+                }
+                if slope > Double(limit) { verdict = .avoid } else if slope > Double(limit) - cautionMargin { verdict = .caution }
+                if let weather {
+                    if weather.newSnow72hCm >= 30 && slope >= 30 { verdict = .avoid }
+                    if verdict == .good, let a = s.aspect, a.isSunExposed, slope >= 28,
+                       weather.maxFreezingLevelM > Double(s.h) { verdict = .caution }
+                }
+                samples.append(SampleAssessment(index: offset + i, verdict: verdict, slope: slope,
+                                                limit: limit, inCoreZone: inCore, level: level))
+            }
+            offset += part.count
+        }
+
+        // Bulletin
+        if let bulletin {
+            if bulletin.maxRating.level == .veryHigh {
+                reasons.append(Reason(verdict: .avoid, text: "Gefahrenstufe 5 (sehr gross): auf Skitouren verzichten."))
+            }
+            if !bulletin.isValid(at: date) {
+                reasons.append(Reason(verdict: .caution, text: "Das geladene Bulletin ist nicht mehr gültig. Aktuelles Bulletin laden."))
+            }
+        } else {
+            reasons.append(Reason(verdict: .caution, text: "Kein Lawinenbulletin geladen. Beurteilung nur nach Gelände."))
+        }
+
+        // Kritische Abschnitte
+        reasons += stretches(samples: samples, tour: tour)
+
+        // Wetter
+        if let w = weather {
+            let high = tour.highestPoint >= 2000
+            if w.maxGustKmh >= 70 {
+                reasons.append(Reason(verdict: high ? .avoid : .caution,
+                                      text: "Sturmböen bis \(Int(w.maxGustKmh)) km/h: Grat und Gipfel gefährlich, Triebschnee wird laufend aufgebaut."))
+            } else if w.maxGustKmh >= 45 {
+                reasons.append(Reason(verdict: .caution, text: "Starke Böen bis \(Int(w.maxGustKmh)) km/h am Grat."))
+            }
+            if w.newSnow72hCm >= 50 {
+                reasons.append(Reason(verdict: .avoid, text: "\(Int(w.newSnow72hCm)) cm Neuschnee in 72 h: Hänge über 30° meiden."))
+            } else if w.newSnow72hCm >= 20 {
+                reasons.append(Reason(verdict: .caution, text: "\(Int(w.newSnow72hCm)) cm Neuschnee in 72 h: frische Triebschneeansammlungen beachten."))
+            }
+            let maxSlope = samples.map(\.slope).max() ?? 0
+            if w.minVisibilityM < 500 {
+                reasons.append(Reason(verdict: (maxSlope > 30 || high) ? .avoid : .caution,
+                                      text: "Sicht unter 500 m: Gelände und Hänge kaum beurteilbar."))
+            } else if w.minVisibilityM < 2000 {
+                reasons.append(Reason(verdict: .caution, text: "Eingeschränkte Sicht (\(Int(w.minVisibilityM)) m)."))
+            }
+            if w.maxFreezingLevelM > Double(tour.highestPoint),
+               samples.contains(where: { $0.slope >= 28 && (all[$0.index].aspect?.isSunExposed ?? false) }) {
+                reasons.append(Reason(verdict: .caution,
+                                      text: "Nullgradgrenze \(Int(w.maxFreezingLevelM)) m über dem Gipfel: früh starten, besonnte Hänge vor Mittag abfahren."))
+            }
+        } else {
+            reasons.append(Reason(verdict: .caution, text: "Keine Wetterprognose geladen."))
+        }
+
+        let worst = max(samples.map(\.verdict).max() ?? .good, reasons.map(\.verdict).max() ?? .good)
+        if reasons.isEmpty {
+            reasons.append(Reason(verdict: .good, text: "Alle Abschnitte liegen unter der Neigungsgrenze, das Wetter ist unkritisch. Trotzdem vor Ort beurteilen."))
+        }
+        return TourAssessment(verdict: worst, samples: samples, reasons: reasons.sorted { $0.verdict > $1.verdict })
+    }
+
+    /// Fasst zusammenhängende gelbe und rote Stichproben zu Abschnitten zusammen (höchstens drei, kritischste zuerst).
+    func stretches(samples: [SampleAssessment], tour: Tour) -> [Reason] {
+        let all = tour.samples
+        var groups: [[SampleAssessment]] = []
+        var current: [SampleAssessment] = []
+        for s in samples {
+            if s.verdict != .good, let last = current.last, last.index + 1 == s.index {
+                current.append(s)
+            } else {
+                if !current.isEmpty { groups.append(current) }
+                current = s.verdict != .good ? [s] : []
+            }
+        }
+        if !current.isEmpty { groups.append(current) }
+
+        return groups
+            .sorted { ($0.map(\.verdict).max()!, $0.map(\.slope).max()!) > ($1.map(\.verdict).max()!, $1.map(\.slope).max()!) }
+            .prefix(3)
+            .map { g in
+                let steepest = g.max { $0.slope < $1.slope }!
+                let heights = g.map { all[$0.index].h }
+                let verdict = g.map(\.verdict).max()!
+                let aspect = all[steepest.index].aspect?.shortGerman ?? ""
+                let range = heights.min() == heights.max() ? "auf \(heights[0]) m" : "\(heights.min()!) bis \(heights.max()!) m"
+                let core = steepest.inCoreZone ? ", Kernzone" : ""
+                let what = verdict == .avoid ? "Kritischer Abschnitt" : "Heikler Abschnitt"
+                let limitText = steepest.limit == 0 ? "keine Touren" : "Grenze \(steepest.limit)°"
+                return Reason(verdict: verdict, text: "\(what) \(range): bis \(Int(steepest.slope.rounded()))° \(aspect)\(core), \(limitText).")
+            }
+    }
+
+    /// Median über drei Nachbarn, glättet einzelne Ausreisser im Höhenmodell (Felsstufen neben der Spur).
+    static func medianSmoothed(_ v: [Double]) -> [Double] {
+        guard v.count >= 3 else { return v }
+        return v.indices.map { i in
+            guard i > 0 && i < v.count - 1 else { return v[i] }
+            let w = [v[i - 1], v[i], v[i + 1]].sorted()
+            return w[1]
+        }
+    }
+}

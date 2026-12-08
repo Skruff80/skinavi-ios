@@ -1,0 +1,66 @@
+{
+ "bulletins": [
+  {
+   "bulletinID": "996dba90-cba9-4549-a6be-f1e941221f02",
+   "lang": "de",
+   "validTime": {
+    "startTime": "2026-12-07T16:00:00Z",
+    "endTime": "2026-12-08T16:00:00Z"
+   },
+   "nextUpdate": "2026-12-08T16:00:00Z",
+   "unscheduled": false,
+   "regions": [
+    {
+     "regionID": "CH-2133",
+     "name": "Stoos"
+    }
+   ],
+   "dangerRatings": [
+    {
+     "mainValue": "low",
+     "validTimePeriod": "all_day"
+    }
+   ],
+   "avalancheProblems": [
+    {
+     "comment": "Einzelne Gefahrenstellen liegen im extremen Steilgelände. Nebst der Verschüttungsgefahr sollte vor allem die Mitreiss- und Absturzgefahr beachtet werden.",
+     "dangerRatingValue": "low",
+     "validTimePeriod": "all_day",
+     "problemType": "no_distinct_avalanche_problem",
+     "elevation": {
+      "lowerBound": "1600"
+     },
+     "aspects": [
+      "N",
+      "NE",
+      "E",
+      "W",
+      "NW"
+     ],
+     "customData": {
+      "CH": {
+       "coreZoneText": "Gefahrenstufe \"gering\" (1) an West- über Nord- bis Osthängen über 1600m.",
+       "problemID": "123"
+      }
+     }
+    }
+   ],
+   "customData": {},
+   "publicationTime": "2026-12-07T16:00:00Z",
+   "weatherForecast": {
+    "comment": "<h2>07.12. 17:00 – 08.12. 17:00</h2><ul><li>Schneefallgrenze: Unter 430&nbsp;m bis 560&nbsp;m</li><li>Maximale Temperatur auf 2000&nbsp;m: 1.6&nbsp;°C</li><li>Neuschnee auf 1000&nbsp;m: 0&nbsp;cm</li><li>Neuschnee auf 1750&nbsp;m: 0&nbsp;cm</li><li>Windgeschwindigkeit: 7&nbsp;km/h</li><li>Windrichtung: E</li></ul>"
+   },
+   "weatherReview": {
+    "comment": "<h2>05.12. 17:00 – 06.12. 17:00</h2><ul><li>Schneefallgrenze: Unter 430&nbsp;m bis 1600&nbsp;m</li><li>Maximale Temperatur auf 2000&nbsp;m: 3.9&nbsp;°C</li><li>Neuschnee auf 1000&nbsp;m: Regen</li><li>Neuschnee auf 1750&nbsp;m: 0&nbsp;cm</li><li>Windgeschwindigkeit: 7&nbsp;km/h</li><li>Windrichtung: NE</li></ul><h2>06.12. 17:00 – 07.12. 17:00</h2><ul><li>Schneefallgrenze: Unter 430&nbsp;m</li><li>Maximale Temperatur auf 2000&nbsp;m: 3.6&nbsp;°C</li><li>Neuschnee auf 1000&nbsp;m: 0&nbsp;cm</li><li>Neuschnee auf 1750&nbsp;m: 0&nbsp;cm</li><li>Windgeschwindigkeit: 9&nbsp;km/h</li><li>Windrichtung: NE</li></ul>"
+   },
+   "snowpackStructure": {
+    "comment": "In der Höhe sind die Schneehöhen durchschnittlich. Der Schneedeckenaufbau ist meist günstig. Es sind kaum Schwachschichten vorhanden.\nMit dem Strahlungswetter wird die Schneeoberfläche zunehmend aufbauend umgewandelt. Sie ist eine eher schwache Unterlage für den Schneefall der zweiten Wochenhälfte.\nAn steilen Grashängen sind vereinzelt Gleitschneelawinen möglich. "
+   },
+   "tendency": [
+    {
+     "comment": "Mit Neuschnee und zunehmend starkem Nordwestwind entstehen am Nachmittag störanfällige Triebschneeansammlungen. Die frischeren Triebschneeansammlungen können schon von einzelnen Wintersportlern ausgelöst werden. Eine vorsichtige Routenwahl ist angebracht."
+    }
+   ]
+  }
+ ]
+}

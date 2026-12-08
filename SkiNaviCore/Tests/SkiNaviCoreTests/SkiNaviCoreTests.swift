@@ -1,0 +1,163 @@
+import XCTest
+@testable import SkiNaviCore
+
+final class CAAMLParserTests: XCTestCase {
+    func testParsesStoosBulletin() throws {
+        let data = try Fixtures.data("bulletin-stoos.json")
+        let b = try XCTUnwrap(CAAMLParser.bulletin(for: "CH-2133", in: data))
+        XCTAssertEqual(b.regionName, "Stoos")
+        XCTAssertEqual(b.maxRating.level, .low)
+        XCTAssertEqual(b.problems.first?.type, .noDistinctProblem)
+        XCTAssertEqual(b.coreAspects, [.n, .ne, .e, .w, .nw])
+        XCTAssertEqual(b.coreLowerBound, 1600)
+        XCTAssertTrue(b.isInCoreZone(aspect: .ne, elevation: 1900))
+        XCTAssertFalse(b.isInCoreZone(aspect: .s, elevation: 1900))
+        XCTAssertFalse(b.isInCoreZone(aspect: .n, elevation: 1500))
+    }
+
+    func testSubdivisionAndElevationBands() throws {
+        let json = """
+        {"bulletins":[{"bulletinID":"x","validTime":{"startTime":"2026-12-07T16:00:00Z","endTime":"2026-12-08T16:00:00Z"},
+        "regions":[{"regionID":"CH-9999","name":"Test"}],
+        "dangerRatings":[{"mainValue":"considerable","elevation":{"lowerBound":"2000"},"customData":{"CH":{"subdivision":"plus"}}},
+                         {"mainValue":"moderate","elevation":{"upperBound":"2000"}}],
+        "avalancheProblems":[{"problemType":"wind_slab","aspects":["N","NE"],"elevation":{"lowerBound":"treeline"}}]}]}
+        """
+        let b = try XCTUnwrap(CAAMLParser.parse(Data(json.utf8)).first)
+        XCTAssertEqual(b.rating(at: 2400).level, .considerable)
+        XCTAssertEqual(b.rating(at: 2400).subdivision, .plus)
+        XCTAssertEqual(b.rating(at: 1500).level, .moderate)
+        XCTAssertNil(b.problems.first?.lowerBound, "«treeline» ist keine Zahl")
+    }
+}
+
+final class TourCatalogTests: XCTestCase {
+    func testLoadsStoosTours() throws {
+        let catalog = try TourCatalog.load(from: Fixtures.data("tours-stoos.json"))
+        XCTAssertEqual(catalog.tours.count, 11)
+        let huser = try XCTUnwrap(catalog.tours.first { $0.summit == "Huser Stock" })
+        XCTAssertEqual(huser.difficulty, "WS")
+        XCTAssertGreaterThan(huser.lengthM, 1500)
+        XCTAssertTrue(catalog.tours.allSatisfy { $0.samples.allSatisfy { $0.h > 400 && $0.h < 3000 } })
+    }
+}
+
+final class AssessmentEngineTests: XCTestCase {
+    let engine = AssessmentEngine()
+    let now = Date(timeIntervalSince1970: 1_796_731_000)
+
+    func tour(slopes: [Double], aspect: Aspect = .ne, h: Int = 2300) -> Tour {
+        let samples = slopes.enumerated().map { i, s in
+            TourSample(lon: 8.6, lat: 47.0 + Double(i) * 0.0005, e: 2_691_000, n: 1_203_000 + Double(i) * 60, h: h, slope: s, aspect: aspect)
+        }
+        return Tour(id: "t", summit: "Test", summitAltitude: h, name: "Test", parts: [samples])
+    }
+
+    func bulletin(_ level: DangerLevel, aspects: Set<Aspect> = [.n, .ne, .e], above: Int = 2000, sub: Subdivision? = nil) -> AvalancheBulletin {
+        AvalancheBulletin(regionID: "CH-1", regionName: "Test", validFrom: now.addingTimeInterval(-3600), validUntil: now.addingTimeInterval(3600),
+                          ratings: [DangerRating(level: level, subdivision: sub)],
+                          problems: [AvalancheProblem(type: .windSlab, aspects: aspects, lowerBound: above)])
+    }
+
+    let calm = WeatherConditions(maxGustKmh: 20, newSnow72hCm: 0, minVisibilityM: 20_000, maxFreezingLevelM: 1000)
+
+    func testSlopeLimits() {
+        XCTAssertEqual(AssessmentEngine.slopeLimit(level: .low, inCoreZone: true, subdivision: nil), 40)
+        XCTAssertEqual(AssessmentEngine.slopeLimit(level: .moderate, inCoreZone: true, subdivision: nil), 35)
+        XCTAssertEqual(AssessmentEngine.slopeLimit(level: .considerable, inCoreZone: false, subdivision: nil), 35)
+        XCTAssertEqual(AssessmentEngine.slopeLimit(level: .considerable, inCoreZone: true, subdivision: .plus), 28)
+        XCTAssertEqual(AssessmentEngine.slopeLimit(level: .veryHigh, inCoreZone: false, subdivision: nil), 0)
+    }
+
+    func testSteepCoreSlopeAtModerateIsAvoid() {
+        let a = engine.assess(tour: tour(slopes: [25, 36, 37, 36, 25]), bulletin: bulletin(.moderate), weather: calm, at: now)
+        XCTAssertEqual(a.verdict, .avoid)
+        XCTAssertTrue(a.reasons.first?.text.contains("Kernzone") ?? false)
+    }
+
+    func testSameSlopeOutsideCoreZoneIsCaution() {
+        // Südhang ausserhalb der Kernzone: Stufe 2 zählt als 1, Grenze 40°, 38° liegt im gelben Band (über 37°)
+        let a = engine.assess(tour: tour(slopes: [25, 38, 38, 38, 25], aspect: .s), bulletin: bulletin(.moderate), weather: calm, at: now)
+        XCTAssertEqual(a.verdict, .caution)
+    }
+
+    func testGentleTourIsGood() {
+        let a = engine.assess(tour: tour(slopes: [15, 20, 22, 18]), bulletin: bulletin(.considerable), weather: calm, at: now)
+        XCTAssertEqual(a.verdict, .good)
+    }
+
+    func testSingleOutlierIsSmoothed() {
+        // Ein einzelner Felspunkt mit 60° soll die Tour nicht rot machen.
+        let a = engine.assess(tour: tour(slopes: [20, 22, 60, 21, 20]), bulletin: bulletin(.moderate), weather: calm, at: now)
+        XCTAssertEqual(a.verdict, .good)
+    }
+
+    func testStormMakesHighTourAvoid() {
+        let storm = WeatherConditions(maxGustKmh: 90, newSnow72hCm: 0, minVisibilityM: 20_000, maxFreezingLevelM: 1000)
+        let a = engine.assess(tour: tour(slopes: [15, 20]), bulletin: bulletin(.low), weather: storm, at: now)
+        XCTAssertEqual(a.verdict, .avoid)
+    }
+
+    func testWarmSunnySlopeIsCaution() {
+        let warm = WeatherConditions(maxGustKmh: 10, newSnow72hCm: 0, minVisibilityM: 30_000, maxFreezingLevelM: 3200)
+        let a = engine.assess(tour: tour(slopes: [30, 31, 30], aspect: .s), bulletin: bulletin(.low), weather: warm, at: now)
+        XCTAssertEqual(a.verdict, .caution)
+        XCTAssertTrue(a.reasons.contains { $0.text.contains("Nullgradgrenze") })
+    }
+
+    func testExpiredBulletinWarns() {
+        let a = engine.assess(tour: tour(slopes: [15]), bulletin: bulletin(.low), weather: calm, at: now.addingTimeInterval(86_400))
+        XCTAssertEqual(a.verdict, .caution)
+    }
+
+    func testStoosToursAgainstRealBulletin() throws {
+        let catalog = try TourCatalog.load(from: Fixtures.data("tours-stoos.json"))
+        let b = try XCTUnwrap(CAAMLParser.bulletin(for: "CH-2133", in: Fixtures.data("bulletin-stoos.json")))
+        let at = b.validFrom.addingTimeInterval(3600)
+        let huser = try XCTUnwrap(catalog.tours.first { $0.summit == "Huser Stock" })
+        XCTAssertEqual(engine.assess(tour: huser, bulletin: b, weather: calm, at: at).verdict, .good)
+        for t in catalog.tours {
+            let a = engine.assess(tour: t, bulletin: b, weather: calm, at: at)
+            XCTAssertEqual(a.samples.count, t.samples.count)
+        }
+    }
+}
+
+final class OpenMeteoTests: XCTestCase {
+    func testCondensesTourWindow() throws {
+        let json = """
+        {"timezone":"Europe/Zurich","hourly":{"time":["2026-12-07T06:00","2026-12-07T18:00","2026-12-08T07:00","2026-12-08T10:00","2026-12-08T13:00","2026-12-08T20:00"],
+        "wind_gusts_10m":[10,80,30,55,40,99],"snowfall":[5,7,0,1,0,20],"visibility":[24000,1000,20000,800,15000,100],
+        "freezing_level_height":[1500,1400,1800,2100,2600,900]}}
+        """
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        f.timeZone = TimeZone(identifier: "Europe/Zurich")
+        let window = DateInterval(start: f.date(from: "2026-12-08 07:00")!, end: f.date(from: "2026-12-08 14:00")!)
+        let w = try OpenMeteo.conditions(from: Data(json.utf8), tourWindow: window)
+        XCTAssertEqual(w.maxGustKmh, 55)
+        XCTAssertEqual(w.newSnow72hCm, 12)
+        XCTAssertEqual(w.minVisibilityM, 800)
+        XCTAssertEqual(w.maxFreezingLevelM, 2600)
+    }
+}
+
+final class RouteProgressTests: XCTestCase {
+    func testLocatesNearestSampleAndWarning() throws {
+        let catalog = try TourCatalog.load(from: Fixtures.data("tours-stoos.json"))
+        let t = catalog.tours[0]
+        let s = t.samples[10]
+        let p = try XCTUnwrap(RouteProgress.locate(latitude: s.lat, longitude: s.lon, on: t))
+        XCTAssertEqual(p.index, 10)
+        XCTAssertFalse(p.isOffRoute)
+        let far = try XCTUnwrap(RouteProgress.locate(latitude: s.lat, longitude: s.lon + 0.2, on: t))
+        XCTAssertTrue(far.isOffRoute)
+    }
+}
+
+enum Fixtures {
+    static func data(_ name: String) throws -> Data {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Fixtures"))
+        return try Data(contentsOf: url)
+    }
+}

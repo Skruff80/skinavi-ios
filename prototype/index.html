@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkiNavi Touren Prototyp</title>
+<meta name="claude:search" content="Klickbarer Prototyp einer Android App für Skitourengänger: Tourenkarte eines fiktiven Gebiets mit Aufstiegsrouten, Hangneigung und Exposition. Die App bewertet jede Tour anhand von Lawinenbulletin und Wetter mit einer Ampel (gut, mit Vorsicht, abraten), färbt kritische Hänge auf der Route ein und simuliert die Navigation mit Warnungen. Daneben lassen sich Gefahrenstufe, Expositionen, Wind, Neuschnee, Sicht und Nullgradgrenze einstellen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sachlich, alpin, sicherheitsbewusst wie ein Tourenführer
+   IDEA: Landeskarte mit Tourenroute, über die das Lawinenbulletin gelegt wird
+   PICTURE: das Handy mit Karte, Ampel und eingefärbten Hängen
+   COLOUR and TYPE: Schnee, Nachtblau #0f2a44, Signalrot #ff4d2e, SLF Gefahrenfarben; Barlow Condensed + Barlow
+   LAYOUT: Handy links, Datenpult und Erklärung rechts; unter 900px gestapelt */
+:root{color-scheme:light dark;--bg:light-dark(#e6eef5,#07111b);--ink:light-dark(#0f2235,#e4edf5);--mute:light-dark(#4b6074,#9fb3c6);--card:light-dark(#fff,#0f1e2c);--line:light-dark(#cfdce7,#22374b);--navy:#0f2a44;--sig:#ff4d2e;--ok:#2e9e5b;--warn:#e7a700;--bad:#e0262f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #1e88ff;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,410px) minmax(0,1fr);gap:clamp(24px,4vw,56px);max-width:1200px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px);align-items:start}
+.phone{background:#0b141d;border-radius:40px;padding:10px;box-shadow:0 30px 60px -20px rgba(8,24,40,.45);position:sticky;top:16px}
+.app{position:relative;height:min(820px,90vh);min-height:640px;border-radius:30px;overflow:hidden;background:#f2f6f9;display:flex;flex-direction:column;color:#0f2235}
+.top{background:var(--navy);color:#fff;padding:10px 14px 12px}
+.tb{display:flex;align-items:center;gap:8px}.tb b{font:700 21px/1 "Barlow Condensed",sans-serif}.tb span{margin-left:auto;font-size:12px;opacity:.7}
+.cond{display:grid;grid-template-columns:48px minmax(0,1fr) 46px;gap:10px;align-items:center;margin-top:10px}
+#lvl{width:48px;height:48px;border-radius:10px;display:grid;place-items:center;font:700 30px/1 "Barlow Condensed",sans-serif;color:#111;border:2px solid rgba(255,255,255,.6)}
+#lvlT{font-size:15px;font-weight:600;line-height:1.2}#lvlS{font-size:13px;opacity:.75;line-height:1.25}
+.wx{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:10px;font-size:12px;text-align:center}
+.wx div{background:rgba(255,255,255,.08);border-radius:8px;padding:4px 2px;border-bottom:3px solid transparent}
+.wx b{display:block;font:700 17px/1.1 "Barlow Condensed",sans-serif}
+#src{font-size:11.5px;opacity:.6;margin-top:6px}
+.mapbox{position:relative;flex:1 1 50%;background:#eef3f7;overflow:hidden}
+#map{position:absolute;inset:0;width:100%;height:100%}
+.lbl{font:600 12px Barlow,sans-serif;fill:#10202f;paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}
+.hit{stroke:transparent;stroke-width:18;fill:none;cursor:pointer}
+@media(max-width:600px){.wrap{padding:0 0 32px}.phone{border-radius:0;padding:0;box-shadow:none;position:static}.app{border-radius:0;height:94vh}}
+</style>
+<main class="wrap">
+<div class="phone"><div class="app">
+ <div class="top">
+  <div class="tb"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 9 7l4 7 3-4 6 10z" fill="#fff"/></svg><b>SkiNavi Touren</b><span>Tourengebiet Hochgrat</span></div>
+  <div class="cond"><div id="lvl"></div><div><div id="lvlT"></div><div id="lvlS"></div></div><svg id="rose" width="46" height="46" viewBox="-23 -23 46 46" aria-label="Kritische Expositionen"></svg></div>
+  <div class="wx" id="wx"></div>
+  <div id="src"></div>
+ </div>
+ <div class="mapbox">
+  <svg id="map" viewBox="0 0 400 600" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Tourenkarte"></svg>
+<style>
+#banner{position:absolute;left:10px;right:10px;top:10px;color:#fff;border-radius:16px;padding:10px 14px;box-shadow:0 10px 24px -10px rgba(0,0,0,.5);background:var(--navy);border-left:8px solid var(--ok)}
+#bPh{font-size:12px;opacity:.75;text-transform:none}
+#bMain{font:700 24px/1.05 "Barlow Condensed",sans-serif}
+#bWhy{font-size:14px;line-height:1.3;margin-top:2px}
+</style>
+  <div id="banner" hidden><div id="bPh"></div><div id="bMain"></div><div id="bWhy"></div></div>
+ </div>
+<style>
+.sheet{flex:0 0 auto;max-height:50%;overflow-y:auto;background:#fff;border-radius:20px 20px 0 0;margin-top:-16px;position:relative;padding:8px 14px 14px;box-shadow:0 -8px 20px -12px rgba(0,0,0,.3)}
+.grab{width:40px;height:4px;border-radius:2px;background:#d4dee7;margin:0 auto 8px}
+.rl{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.rc{flex:none;scroll-snap-align:start;min-height:44px;padding:6px 12px;border-radius:12px;border:1.5px solid #c9d6e2;background:#fff;cursor:pointer;text-align:left;line-height:1.15;color:#0f2235}
+.rc small{display:block;font-size:12px;color:#4b6074}
+.rc[aria-pressed=true]{border-color:#0f2a44;background:#0f2a44;color:#fff}.rc[aria-pressed=true] small{color:#c7d5e2}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+#verd{border-radius:14px;padding:10px 12px;margin:8px 0;color:#fff}
+#verd h3{font-size:25px}#verd p{margin:2px 0 0;font-size:14px;line-height:1.35}
+.kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));text-align:center;font-size:12px;color:#4b6074;margin:4px 0 8px}
+.kv b{display:block;font:700 19px/1.1 "Barlow Condensed",sans-serif;color:#0f2235}
+#why{list-style:none;margin:0 0 10px;padding:0;font-size:14px;line-height:1.35}
+#why li{display:grid;grid-template-columns:14px minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid #edf2f6}
+#why li i{width:10px;height:10px;border-radius:50%;margin-top:5px}
+#go{width:100%;min-height:50px;border:0;border-radius:14px;background:var(--sig);color:#fff;font:700 20px "Barlow Condensed",sans-serif;cursor:pointer}
+.nav{flex:0 0 auto;background:var(--navy);color:#fff;padding:12px 14px 14px;margin-top:-16px;position:relative;border-radius:20px 20px 0 0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;margin-bottom:10px}
+.stats b{display:block;font:700 26px/1.05 "Barlow Condensed",sans-serif}.stats small{font-size:13px;opacity:.7}
+.nb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.nb button{min-height:46px;border-radius:12px;border:0;background:rgba(255,255,255,.12);color:#fff;cursor:pointer;font-weight:600}
+.nb .stop{background:var(--sig)}
+</style>
+ <div class="sheet" id="sheet">
+  <div class="grab"></div>
+  <div class="rl" id="rl"></div>
+  <div id="verd"></div>
+  <div class="kv" id="kv"></div>
+  <ul id="why"></ul>
+  <button id="go">Tour starten</button>
+ </div>
+ <div class="nav" id="nav" hidden>
+  <div class="stats"><div><b id="nH">0</b><small>Höhe</small></div><div><b id="nU">0</b><small>Hm bis Gipfel</small></div><div><b id="nT">0</b><small>Restzeit</small></div></div>
+  <div class="nb"><button class="stop" id="nStop">Beenden</button><button id="nSpd">Tempo 60×</button><button id="nVox">Ton an</button></div>
+ </div>
+</div></div>
+
+<style>
+.aside h1{font-size:clamp(32px,4.4vw,48px)}
+.lead{font-size:17px;max-width:62ch;margin:14px 0 6px}
+.note{font-size:13px;color:var(--mute);margin:0 0 22px;max-width:62ch}
+.aside h2{font-size:25px;margin:28px 0 10px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.sc{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.sc button,.lv button{min-height:44px;padding:0 12px;border-radius:12px;border:1.5px solid var(--line);background:transparent;cursor:pointer;font-weight:600}
+.sc button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 22px}
+.ctl label,.ctl .g{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.ctl output{color:var(--ink);font-weight:600;white-space:nowrap}
+.ctl input[type=range]{width:100%;accent-color:#0f2a44;min-height:32px}
+.ctl select{min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);padding:0 8px;font-size:16px}
+.lv{display:flex;gap:4px}.lv button{flex:1;padding:0;color:#111;border-width:2px}.lv button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset}
+.asp{display:grid;grid-template-columns:repeat(3,46px);gap:4px}
+.asp button{height:44px;border-radius:10px;border:1.5px solid var(--line);background:transparent;cursor:pointer;font-weight:600;font-size:14px}
+.asp button[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:#fff}.asp span{display:grid;place-items:center;font-size:12px}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.how div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:15px}
+.how b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:19px;margin-bottom:2px}
+table{border-collapse:collapse;font-size:14px;width:100%;max-width:520px}td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}th{font-weight:600;color:var(--mute)}td:last-child,th:last-child{text-align:right;white-space:nowrap}
+.warnbox{border-left:6px solid var(--sig);background:var(--card);padding:12px 14px;border-radius:0 12px 12px 0;font-size:15px;max-width:70ch;margin-top:14px}
+</style>
+<section class="aside">
+ <h1>SkiNavi Touren: Prototyp mit Wetter und Lawinenbulletin</h1>
+ <p class="lead">Die App bewertet jede Skitour anhand von Lawinenbulletin und Wetter mit einer Ampel, färbt kritische Hänge direkt auf der Route ein und warnt während der Tour, bevor du einen kritischen Hang erreichst.</p>
+ <p class="note">Gebiet, Touren, Hangneigungen und Expositionen sind frei erfunden. Das Szenario «SLF 07.12.» übernimmt Gefahrenstufe, Probleme, Expositionen, Höhe und Wind aus dem echten SLF Bulletin vom 07.12.2026, 17:00 (Region Südliche Urseren). Neuschnee, Böen und Sicht sind dort ergänzt.</p>
+
+ <h2>Datenlage einstellen</h2>
+ <div class="panel">
+  <div class="sc" id="sc"></div>
+  <div class="ctl">
+   <div class="g">Gefahrenstufe<div class="lv" id="cLv"></div></div>
+   <label>Unterstufe<select id="cSub"><option value="-">unterer Bereich</option><option value="=">mittlerer Bereich</option><option value="+">oberer Bereich</option></select></label>
+   <label>Kernzone ab Höhe <output id="oEl"></output><input type="range" id="cEl" min="1600" max="3000" step="100"></label>
+   <div class="g">Kritische Expositionen<div class="asp" id="cAsp"></div></div>
+   <label>Windböen <output id="oG"></output><input type="range" id="cG" min="0" max="120" step="5"></label>
+   <label>Neuschnee 72 h <output id="oF"></output><input type="range" id="cF" min="0" max="100" step="5"></label>
+   <label>Sicht <output id="oV"></output><input type="range" id="cV" min="0" max="6" step="1"></label>
+   <label>Nullgradgrenze <output id="oZ"></output><input type="range" id="cZ" min="500" max="4000" step="100"></label>
+  </div>
+ </div>
+
+ <h2>Wie die Empfehlung entsteht</h2>
+ <div class="how">
+  <div><b>1. Hang für Hang</b>Jeder Abschnitt der Route hat Neigung, Exposition und Höhe. Liegt er in der Kernzone des Bulletins (Exposition und Höhe), gilt eine strengere Grenze.</div>
+  <div><b>2. Neigungsgrenze</b>Angelehnt an die Grafische Reduktionsmethode: je höher die Gefahrenstufe, desto flacher müssen die Hänge sein. Unterhalb der Kernzone zählt eine Stufe weniger.</div>
+  <div><b>3. Wetter</b>Sturmböen, viel Neuschnee, schlechte Sicht und eine hohe Nullgradgrenze an besonnten Steilhängen verschärfen das Urteil.</div>
+  <div><b>4. Ampel</b>Der kritischste Punkt entscheidet: grün «Gut», gelb «Mit Vorsicht», rot «Abraten». Die Gründe stehen immer dabei.</div>
+ </div>
+ <h2>Neigungsgrenzen im Modell</h2>
+ <table><thead><tr><th>Gefahrenstufe</th><th>allgemein</th><th>in der Kernzone</th></tr></thead><tbody>
+  <tr><td>1 gering</td><td>40°</td><td>40°</td></tr><tr><td>2 mässig</td><td>40°</td><td>35°</td></tr><tr><td>3 erheblich</td><td>35°</td><td>30°</td></tr><tr><td>4 gross</td><td>30°</td><td>25°</td></tr><tr><td>5 sehr gross</td><td colspan="2">keine Touren</td></tr></tbody></table>
+ <p class="note" style="margin-top:8px">Oberer Bereich einer Stufe: Grenze 2° tiefer. Gelb ab 3° unter der Grenze.</p>
+
+ <h2>Im echten Produkt</h2>
+ <div class="how">
+  <div><b>Lawinenbulletin live</b>SLF Bulletin im CAAML Format über die öffentliche Schnittstelle aws.slf.ch, zweimal täglich aktualisiert und der Warnregion der Tour zugeordnet.</div>
+  <div><b>Wetter live</b>Punktprognose für Gipfel und Ausgangspunkt, zum Beispiel aus MeteoSwiss Open Data oder Open Meteo: Böen, Neuschnee, Sicht, Nullgradgrenze im Stundenverlauf.</div>
+  <div><b>Gelände</b>Hangneigung und Exposition aus dem swisstopo Höhenmodell, Touren aus OpenStreetMap oder einer lizenzierten Quelle wie dem SAC Tourenportal.</div>
+  <div><b>Offline</b>Bulletin, Prognose und Karte werden vor der Tour gespeichert, damit die Warnungen ohne Netz funktionieren.</div>
+ </div>
+ <div class="warnbox">Die Ampel ist eine Planungshilfe und ersetzt weder das vollständige Bulletin noch die Beurteilung vor Ort, Ausbildung und Notfallausrüstung (LVS, Schaufel, Sonde).</div>
+</section>
+</main>
+
+<script>
+{
+const PX=12,ASP=['N','NO','O','SO','S','SW','W','NW'];
+const LVC=['','#ccff66','#ffff00','#ff9900','#ff0000','#a00000'],LVN=['','gering','mässig','erheblich','gross','sehr gross'];
+const SUBN={'-':'unterer Bereich','=':'mittlerer Bereich','+':'oberer Bereich'};
+const VIS=[0.2,0.5,1,2,5,10,30];
+const COL={g:'#2e9e5b',y:'#e7a700',r:'#e0262f'},VERD={g:'Gut',y:'Mit Vorsicht',r:'Abraten'};
+const P0=[200,585,1650];
+const SUM=[['Seelihorn',60,180,2510],['Hochgrat',230,90,2780],['Wasserhorn',340,100,2900],['Rotstock',330,330,2620],['Furggele',95,300,2350]];
+const base=[[185,520,1780,12,'S'],[150,440,1950,22,'SO']];
+const R=[
+ {id:'fu',name:'Furggele',sac:'L',pts:[...base,[120,370,2150,28,'SO'],[95,300,2350,26,'S']]},
+ {id:'se',name:'Seelihorn',sac:'WS',pts:[...base,[120,370,2150,28,'SO'],[95,300,2350,26,'S'],[75,240,2430,32,'O'],[60,180,2510,34,'O']]},
+ {id:'ro',name:'Rotstock',sac:'WS+',pts:[[185,520,1780,12,'S'],[250,480,1900,18,'S'],[310,430,2120,25,'W'],[345,380,2380,33,'SW'],[330,330,2620,38,'S']]},
+ {id:'ho',name:'Hochgrat',sac:'ZS',pts:[[185,520,1780,12,'S'],[215,440,1960,20,'S'],[245,360,2150,27,'SW'],[255,270,2380,33,'NW'],[240,180,2600,36,'NO'],[230,90,2780,31,'N']]},
+ {id:'wa',name:'Wasserhorn',sac:'S',pts:[[185,520,1780,12,'S'],[250,480,1900,18,'S'],[310,430,2120,25,'W'],[360,300,2450,30,'W'],[370,200,2700,39,'NO'],[340,100,2900,42,'N']]}
+];
+R.forEach(r=>{let p=P0;r.segs=r.pts.map(q=>{const s={a:p,b:q,slope:q[3],asp:q[4],h:q[2],len:Math.hypot(q[0]-p[0],q[1]-p[1])*PX,hm:q[2]-p[2]};p=q;return s});r.top=r.pts[r.pts.length-1][2];r.hm=r.top-P0[2];r.len=r.segs.reduce((a,s)=>a+s.len,0);r.max=Math.max(...r.segs.map(s=>s.slope));
+ const a=r.hm/400,b=r.len/1000/4;r.up=(Math.max(a,b)+Math.min(a,b)/2)*3600;r.down=r.len/1000/12*3600});
+
+const SC={
+ slf:{n:'SLF 07.12.',src:'SLF Bulletin 07.12.2026, 17:00 · Südliche Urseren · Neuschnee, Böen, Sicht ergänzt',B:{lvl:2,sub:'-',el:2400,asp:['N','NO','O','SO','W','NW'],pr:'Triebschnee, Altschnee'},W:{g:30,f:0,v:5,z:2100}},
+ storm:{n:'Neuschnee und Sturm',src:'Beispielszenario',B:{lvl:3,sub:'+',el:2000,asp:['NW','N','NO','O'],pr:'Neuschnee, Triebschnee'},W:{g:85,f:60,v:0,z:900}},
+ spring:{n:'Frühlingslage',src:'Beispielszenario',B:{lvl:2,sub:'=',el:1800,asp:['O','SO','S','SW','W'],pr:'Nassschnee im Tagesverlauf'},W:{g:15,f:0,v:6,z:3400}},
+ good:{n:'Gute Verhältnisse',src:'Beispielszenario',B:{lvl:1,sub:'=',el:2600,asp:['N'],pr:'Kein ausgeprägtes Problem'},W:{g:20,f:5,v:6,z:1800}}
+};
+const st={sc:'slf',B:null,W:null,sel:'ho',nav:null,vox:true,mult:60};
+const $=id=>document.getElementById(id);
+const load=k=>{st.sc=k;st.B=JSON.parse(JSON.stringify(SC[k].B));st.W={...SC[k].W}};
+const visTxt=i=>VIS[i]<1?VIS[i]*1000+' m':VIS[i]+' km';
+const fmtT=s=>{const m=Math.round(s/60);return m>=60?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0'):m+' min'};
+
+function assess(r){
+ const B=st.B,W=st.W,core=new Set(B.asp),out=[];let worst='g';const up=k=>{if(k==='r'||(k==='y'&&worst==='g'))worst=k};
+ const segs=r.segs.map(s=>{
+  const inC=core.has(s.asp)&&s.h>=B.el,eff=s.h>=B.el?B.lvl:Math.max(1,B.lvl-1);
+  let lim=eff>=5?0:[0,40,40,35,30][eff]-(inC&&eff>=2?5:0)-(B.sub==='+'&&s.h>=B.el?2:0);
+  let k=s.slope>lim?'r':s.slope>lim-3?'y':'g',why=`${s.slope}° ${s.asp} auf ${s.h} m${inC?', Kernzone':''}: Grenze ${lim}°`;
+  if(W.f>=30&&s.slope>=30&&k!=='r'){k='r';why+=', frischer Triebschnee'}
+  if(W.z>s.h&&['SO','S','SW','O','W'].includes(s.asp)&&s.slope>=28&&k==='g'){k='y';why+=', Nassschnee ab Mittag'}
+  up(k);return{...s,k,why,inC,lim}});
+ if(B.lvl>=5)out.push(['r','Gefahrenstufe 5: auf Skitouren verzichten.']);
+ segs.filter(s=>s.k!=='g').sort((a,b)=>(b.k==='r')-(a.k==='r')||b.slope-a.slope).slice(0,3).forEach(s=>out.push([s.k,(s.k==='r'?'Kritischer Hang ':'Heikler Hang ')+s.why+'.']));
+ const high=r.top>=2500;
+ if(W.g>=70){out.push([high?'r':'y',`Sturmböen ${W.g} km/h: Grat und Gipfel gefährlich, Triebschnee wird laufend aufgebaut.`])}else if(W.g>=45)out.push(['y',`Starke Böen ${W.g} km/h am Grat.`]);
+ if(W.f>=50)out.push(['r',`${W.f} cm Neuschnee in 72 h: Hänge über 30° meiden, Abfahrt mit Abständen.`]);else if(W.f>=20)out.push(['y',`${W.f} cm Neuschnee in 72 h: frische Triebschneeansammlungen beachten.`]);
+ const v=VIS[W.v];if(v<0.5)out.push([r.max>30||high?'r':'y',`Sicht ${visTxt(W.v)}: Gelände und Hänge kaum beurteilbar.`]);else if(v<2)out.push(['y',`Eingeschränkte Sicht (${visTxt(W.v)}).`]);
+ if(W.z>r.top&&r.segs.some(s=>['SO','S','SW','O','W'].includes(s.asp)&&s.slope>=28))out.push(['y',`Nullgradgrenze ${W.z} m liegt über dem Gipfel: früh starten, besonnte Hänge vor Mittag abfahren.`]);
+ out.forEach(o=>up(o[0]));
+ if(!out.length)out.push(['g','Alle Abschnitte liegen unter der Neigungsgrenze, das Wetter ist unkritisch. Trotzdem vor Ort beurteilen.']);
+ return{segs,worst,out};
+}
+
+const map=$('map'),pl=pts=>'M'+pts.map(p=>p[0]+' '+p[1]).join('L');
+const slopeC=s=>s>=40?'#d7191c':s>=35?'#f08c00':s>=30?'#f6dc2b':null;
+function drawBase(){
+ let seed=5;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+ const rp=R.flatMap(r=>r.segs.flatMap(s=>[0,.25,.5,.75,1].map(t=>[s.a[0]+(s.b[0]-s.a[0])*t,s.a[1]+(s.b[1]-s.a[1])*t])));
+ let trees='';for(let i=0;i<220;i++){const x=rnd()*400,y=470+rnd()*140;if(rp.some(p=>Math.hypot(p[0]-x,p[1]-y)<12)||Math.hypot(x-200,y-585)<26)continue;const r=(3+rnd()*2.6).toFixed(1);trees+=`<circle cx="${(x+1).toFixed(1)}" cy="${(y+1.4).toFixed(1)}" r="${r}" fill="#3f6b50"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="#6e9d7c"/>`}
+ const steep=R.flatMap(r=>r.segs).filter(s=>slopeC(s.slope)).map(s=>`<path d="${pl([s.a,s.b])}" stroke="${slopeC(s.slope)}" stroke-opacity=".32" stroke-width="30" stroke-linecap="round"/>`).join('');
+ const cont=[0,1,2,3,4,5].map(i=>`<path d="M-20 ${470-i*62} C80 ${430-i*66} 160 ${490-i*70} 240 ${450-i*64} S360 ${420-i*60} 420 ${440-i*62}" stroke="#c4d2de" stroke-width="1"/>`).join('');
+ const sums=SUM.map(([n,x,y,h])=>`<path d="M${x-6} ${y+4}L${x} ${y-6}L${x+6} ${y+4}Z" fill="#10202f"/><text class="lbl" x="${x+(x>300?-9:9)}" y="${y-6}" text-anchor="${x>300?'end':'start'}">${n} ${h}</text>`).join('');
+ map.innerHTML=`<defs><linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6e1eb"/><stop offset=".6" stop-color="#f5f8fb"/><stop offset="1" stop-color="#e7efe8"/></linearGradient></defs>
+ <rect x="-300" y="-300" width="1000" height="1200" fill="url(#gr)"/>
+ <path d="M-300 260L20 190L60 180L140 165L230 90L290 125L340 100L400 170L700 230L700 -300L-300 -300Z" fill="#c3d0dc"/>
+ <path d="M230 90L290 125L262 170Z M340 100L400 170L360 160Z M60 180L140 165L95 215Z" fill="#a9bacb"/>
+ <g fill="none">${cont}</g><g fill="none">${steep}</g>
+ <path d="M20 190L60 180L140 165L230 90L290 125L340 100L400 170 M340 100L345 220L330 330" fill="none" stroke="#5d6f80" stroke-width="1.6"/>
+ ${trees}<g id="rts" fill="none"></g>${sums}
+ <g transform="translate(${P0[0]} ${P0[1]})"><rect x="-8" y="-8" width="16" height="16" rx="3" fill="#1f6fd1" stroke="#fff" stroke-width="2"/><text x="0" y="4" text-anchor="middle" style="font:700 11px Barlow;fill:#fff">P</text></g>
+ <text class="lbl" x="${P0[0]+12}" y="${P0[1]+4}">Hinteregg 1650</text>
+ <g id="me" hidden><circle r="13" fill="#1e88ff" opacity=".25"><animate attributeName="r" values="8;16;8" dur="1.6s" repeatCount="indefinite"/></circle><circle r="7" fill="#1e88ff" stroke="#fff" stroke-width="3"/></g>`;
+}
+function drawRoutes(){
+ const html=R.filter(r=>r.id!==st.sel).map(r=>`<path d="${pl([P0,...r.pts])}" stroke="#55606c" stroke-width="2" stroke-dasharray="5 4"/><path class="hit" data-r="${r.id}" d="${pl([P0,...r.pts])}"/>`).join('');
+ const a=assess(R.find(r=>r.id===st.sel));
+ const sel=a.segs.map(s=>`<path d="${pl([s.a,s.b])}" stroke="#fff" stroke-width="9" stroke-linecap="round"/>`).join('')+a.segs.map(s=>`<path d="${pl([s.a,s.b])}" stroke="${COL[s.k]}" stroke-width="5" stroke-linecap="round"/>`).join('')+a.segs.filter(s=>s.k!=='g').map(s=>{const x=(s.a[0]+s.b[0])/2,y=(s.a[1]+s.b[1])/2;return`<g transform="translate(${x} ${y})"><path d="M0 -9L9 7H-9Z" fill="${COL[s.k]}" stroke="#fff" stroke-width="1.5"/><text y="5" text-anchor="middle" style="font:700 10px Barlow;fill:#fff">!</text></g><text class="lbl" x="${x+12}" y="${y+4}" style="font-size:11px">${s.slope}° ${s.asp}</text>`}).join('');
+ $('rts').innerHTML=html+sel;
+}
+
+function header(){
+ const B=st.B,W=st.W;$('lvl').style.background=LVC[B.lvl];$('lvl').style.color=B.lvl>=5?'#fff':'#111';$('lvl').textContent=B.lvl;
+ $('lvlT').textContent=`Lawinengefahr ${LVN[B.lvl]}, ${SUBN[B.sub]}`;$('lvlS').textContent=`${B.pr} · Kernzone über ${B.el} m`;
+ $('rose').innerHTML=ASP.map((a,i)=>{const r1=8,r2=21,a1=(i*45-22.5-90)*Math.PI/180,a2=(i*45+22.5-90)*Math.PI/180;return`<path d="M${(r1*Math.cos(a1)).toFixed(1)} ${(r1*Math.sin(a1)).toFixed(1)}L${(r2*Math.cos(a1)).toFixed(1)} ${(r2*Math.sin(a1)).toFixed(1)}A21 21 0 0 1 ${(r2*Math.cos(a2)).toFixed(1)} ${(r2*Math.sin(a2)).toFixed(1)}L${(r1*Math.cos(a2)).toFixed(1)} ${(r1*Math.sin(a2)).toFixed(1)}A8 8 0 0 0 ${(r1*Math.cos(a1)).toFixed(1)} ${(r1*Math.sin(a1)).toFixed(1)}Z" fill="${B.asp.includes(a)?'#ff4d2e':'rgba(255,255,255,.18)'}" stroke="#0f2a44" stroke-width="1"/>`}).join('')+'<text y="-12" text-anchor="middle" style="font:700 7px Barlow;fill:#fff">N</text>';
+ const lv=(v,a,b)=>v>=b?COL.r:v>=a?COL.y:'transparent';
+ $('wx').innerHTML=`<div style="border-color:${lv(W.g,45,70)}"><b>${W.g}</b>Böen km/h</div><div style="border-color:${lv(W.f,20,50)}"><b>${W.f} cm</b>Neuschnee</div><div style="border-color:${VIS[W.v]<.5?COL.r:VIS[W.v]<2?COL.y:'transparent'}"><b>${visTxt(W.v)}</b>Sicht</div><div><b>${W.z}</b>0° Grenze m</div>`;
+ $('src').textContent='Quelle: '+SC[st.sc]?.src;
+}
+function sheet(){
+ $('rl').innerHTML=R.map(r=>{const a=assess(r);return`<button class="rc" data-r="${r.id}" aria-pressed="${r.id===st.sel}"><span class="dot" style="background:${COL[a.worst]}"></span>${r.name}<small>${r.top} m · ${r.sac}</small></button>`}).join('');
+ const r=R.find(x=>x.id===st.sel),a=assess(r);
+ $('verd').style.background=COL[a.worst];
+ $('verd').innerHTML=`<h3>${VERD[a.worst]}: ${r.name}</h3><p>${a.worst==='g'?'Tour nach aktueller Datenlage gut machbar.':a.worst==='y'?'Machbar mit sorgfältiger Beurteilung vor Ort und angepasster Spur.':'Nach aktueller Datenlage nicht empfohlen. Alternative wählen.'}</p>`;
+ $('kv').innerHTML=`<div><b>${r.hm}</b>Hm</div><div><b>${fmtT(r.up)}</b>Aufstieg</div><div><b>${r.max}°</b>steilste Stelle</div><div><b>${r.sac}</b>SAC Skala</div>`;
+ $('why').innerHTML=a.out.map(([k,t])=>`<li><i style="background:${COL[k]}"></i><span>${t}</span></li>`).join('');
+}
+function controls(){
+ $('sc').innerHTML=Object.entries(SC).filter(([k])=>k!=='own').map(([k,s])=>`<button data-s="${k}" aria-pressed="${st.sc===k}">${s.n}</button>`).join('')+`<button data-s="own" aria-pressed="${st.sc==='own'}" ${st.sc==='own'?'':'disabled style="opacity:.45"'}>Eigene Werte</button>`;
+ $('cLv').innerHTML=[1,2,3,4,5].map(i=>`<button data-l="${i}" aria-pressed="${st.B.lvl===i}" style="background:${LVC[i]};${i===5?'color:#fff':''}" aria-label="Stufe ${i} ${LVN[i]}">${i}</button>`).join('');
+ $('cSub').value=st.B.sub;$('cEl').value=st.B.el;$('oEl').textContent=st.B.el+' m';
+ const g=['NW','N','NO','W',null,'O','SW','S','SO'];$('cAsp').innerHTML=g.map(a=>a?`<button data-a="${a}" aria-pressed="${st.B.asp.includes(a)}">${a}</button>`:'<span>Hang</span>').join('');
+ $('cG').value=st.W.g;$('oG').textContent=st.W.g+' km/h';$('cF').value=st.W.f;$('oF').textContent=st.W.f+' cm';$('cV').value=st.W.v;$('oV').textContent=visTxt(st.W.v);$('cZ').value=st.W.z;$('oZ').textContent=st.W.z+' m';
+}
+function render(){header();sheet();drawRoutes();controls()}
+const own=()=>{if(st.sc!=='own'){SC.own={n:'Eigene Werte',src:'eigene Werte'};st.sc='own'}};
+
+$('sc').onclick=e=>{const b=e.target.closest('[data-s]');if(!b||b.dataset.s==='own')return;load(b.dataset.s);render()};
+$('cLv').onclick=e=>{const b=e.target.closest('[data-l]');if(!b)return;own();st.B.lvl=+b.dataset.l;render()};
+$('cAsp').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;own();const a=b.dataset.a,s=st.B.asp;st.B.asp=s.includes(a)?s.filter(x=>x!==a):[...s,a];render()};
+$('cSub').onchange=e=>{own();st.B.sub=e.target.value;render()};
+[['cEl','B','el'],['cG','W','g'],['cF','W','f'],['cV','W','v'],['cZ','W','z']].forEach(([id,o,k])=>$(id).oninput=e=>{own();st[o][k]=+e.target.value;render()});
+const pick=id=>{if(st.nav)return;st.sel=id;render()};
+$('rl').onclick=e=>{const b=e.target.closest('[data-r]');if(b)pick(b.dataset.r)};
+map.addEventListener('click',e=>{const t=e.target.closest('[data-r]');if(t)pick(t.dataset.r)});
+
+function say(t){if(!st.vox)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='de-CH';speechSynthesis.speak(u)}catch(_){}}
+const aspW={N:'Nord',NO:'Nordost',O:'Ost',SO:'Südost',S:'Süd',SW:'Südwest',W:'West',NW:'Nordwest'};
+function startNav(){
+ const r=R.find(x=>x.id===st.sel),a=assess(r);
+ const legs=[...a.segs.map(s=>({...s,up:true,t:s.hm/400*3600+s.len/4000*1800})),...a.segs.slice().reverse().map(s=>({...s,a:s.b,b:s.a,up:false,t:s.len/12000*3600}))];
+ st.nav={r,legs,i:0,f:0,last:null,said:-1};$('sheet').hidden=true;$('nav').hidden=false;$('banner').hidden=false;$('me').hidden=false;requestAnimationFrame(tick)}
+function stopNav(msg){st.nav=null;$('sheet').hidden=false;$('nav').hidden=true;$('banner').hidden=true;$('me').hidden=true;map.setAttribute('viewBox','0 0 400 600');try{speechSynthesis.cancel()}catch(_){}if(msg)say(msg)}
+let vb=[0,0,400,600];
+function tick(t){
+ const v=st.nav;if(!v)return;if(v.last===null)v.last=t;const dt=Math.min(.1,(t-v.last)/1000);v.last=t;
+ let L=v.legs[v.i];v.f+=dt*st.mult/L.t;
+ while(v.f>=1){v.f-=1;v.i++;if(v.i>=v.legs.length){stopNav('Tour beendet. Zurück beim Parkplatz.');return}L=v.legs[v.i];if(v.i===v.r.segs.length)say('Gipfel '+v.r.name+' erreicht. Abfahrt über die Aufstiegsroute.')}
+ if(v.said!==v.i){v.said=v.i;if(L.k==='r')say(`Achtung. Kritischer Hang, ${L.slope} Grad, ${aspW[L.asp]}. Gemäss Bulletin meiden oder umkehren.`);else if(L.k==='y')say(`Vorsicht. Hang ${L.slope} Grad, ${aspW[L.asp]}. Einzeln gehen, Abstände einhalten.`);else if(v.i===0)say('Tour gestartet. '+v.r.name+', '+v.r.hm+' Höhenmeter.')}
+ const x=L.a[0]+(L.b[0]-L.a[0])*v.f,y=L.a[1]+(L.b[1]-L.a[1])*v.f,h=Math.round(L.a[2]+(L.b[2]-L.a[2])*v.f);
+ $('me').setAttribute('transform',`translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+ const nx=v.legs[v.i+1];
+ $('banner').style.borderLeftColor=COL[L.k];$('bPh').textContent=(L.up?'Aufstieg':'Abfahrt')+' · '+VERD[L.k];
+ $('bMain').textContent=`Hang ${L.slope}° · ${L.asp} · ${h} m`;
+ $('bWhy').textContent=L.k==='r'?'Kritisch: '+L.why+'. Meiden oder umkehren.':L.k==='y'?'Vorsicht: '+L.why+'.':nx&&nx.k!=='g'?`Als Nächstes: ${nx.slope}° ${nx.asp} (${VERD[nx.k]})`:'Im Rahmen der Neigungsgrenze.';
+ let rest=L.t*(1-v.f);for(let k=v.i+1;k<v.legs.length;k++)rest+=v.legs[k].t;
+ $('nH').textContent=h+' m';$('nU').textContent=L.up?Math.max(0,v.r.top-h):0;$('nT').textContent=fmtT(rest);
+ const w=230,hh=300,tx=Math.max(-20,Math.min(420-w,x-w/2)),ty=Math.max(-20,Math.min(620-hh,y-hh/2));
+ vb=[vb[0]+(tx-vb[0])*.08,vb[1]+(ty-vb[1])*.08,vb[2]+(w-vb[2])*.08,vb[3]+(hh-vb[3])*.08];map.setAttribute('viewBox',vb.map(n=>n.toFixed(1)).join(' '));
+ requestAnimationFrame(tick);
+}
+$('go').onclick=()=>{vb=[0,0,400,600];startNav()};
+$('nStop').onclick=()=>stopNav();
+$('nSpd').onclick=e=>{st.mult=st.mult===60?180:st.mult===180?20:60;e.target.textContent='Tempo '+st.mult+'×'};
+$('nVox').onclick=e=>{st.vox=!st.vox;e.target.textContent=st.vox?'Ton an':'Ton aus';if(!st.vox)try{speechSynthesis.cancel()}catch(_){}};
+
+load('slf');drawBase();render();
+}
+</script>
+</body>
+</html>

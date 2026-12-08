@@ -1,0 +1,39 @@
+# Xcode Projekt wird mit XcodeGen erzeugt: brew install xcodegen && xcodegen generate
+name: SkiNavi
+options:
+  bundleIdPrefix: ch.skinavi
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: de
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  SkiNaviCore:
+    path: SkiNaviCore
+targets:
+  SkiNavi:
+    type: application
+    platform: iOS
+    sources:
+      - path: SkiNaviApp
+      - path: data/tours-stoos.json
+        buildPhase: resources
+    dependencies:
+      - package: SkiNaviCore
+    info:
+      path: SkiNaviApp/Info.plist
+      properties:
+        CFBundleDisplayName: SkiNavi
+        CFBundleDevelopmentRegion: de
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSLocationWhenInUseUsageDescription: "SkiNavi zeigt deine Position auf der Tour und warnt dich vor kritischen Hängen."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ch.skinavi.app
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+    scheme: {}
