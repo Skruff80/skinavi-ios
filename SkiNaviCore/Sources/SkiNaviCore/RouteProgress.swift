@@ -50,7 +50,7 @@ public struct RouteProgress: Sendable, Equatable {
         return nil
     }
 
-    static func cumulativeDistances(_ s: [TourSample]) -> [Double] {
+    public static func cumulativeDistances(_ s: [TourSample]) -> [Double] {
         var out = [0.0]
         out.reserveCapacity(s.count)
         for i in s.indices.dropFirst() {

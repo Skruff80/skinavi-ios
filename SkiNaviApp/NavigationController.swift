@@ -3,6 +3,7 @@ import CoreLocation
 import Foundation
 import Observation
 import SkiNaviCore
+import UIKit
 
 /// Führt entlang einer Tour: echte Position über GPS oder Simulation entlang der Route.
 /// Warnt per Sprachansage vor gelben und roten Abschnitten.
@@ -29,6 +30,11 @@ final class NavigationController: NSObject, CLLocationManagerDelegate {
     private(set) var simulatedPosition: CLLocationCoordinate2D?
     var voiceEnabled = true
     var simulationSpeed = 1.0
+    /// Nach dem Beenden: Angebot fürs Tourenbuch.
+    var finishedTrip: FinishedTrip?
+    private(set) var lastCoordinate: CLLocationCoordinate2D?
+    @ObservationIgnored private var track: [TrackPoint] = []
+    @ObservationIgnored private var started = Date()
 
     @ObservationIgnored private let manager = CLLocationManager()
     @ObservationIgnored private let speech = AVSpeechSynthesizer()
@@ -38,7 +44,9 @@ final class NavigationController: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var offRouteAnnounced = false
 
     func start(tour: Tour, assessment: TourAssessment, simulate: Bool) {
-        stop()
+        stop(offerLog: false)
+        track = []
+        started = Date()
         self.tour = tour
         self.assessment = assessment
         isSimulation = simulate
@@ -59,7 +67,15 @@ final class NavigationController: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    func stop() {
+    func stop(offerLog: Bool = true) {
+        if offerLog, isActive, let tour, let assessment, track.count > 2 {
+            let trip = FinishedTrip(tour: tour, verdict: assessment.verdict, simulated: isSimulation, started: started, track: track)
+            // kurz warten, bis die Tourenliste wieder eingeblendet ist
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                self.finishedTrip = trip
+            }
+        }
         timer?.invalidate()
         timer = nil
         manager.stopUpdatingLocation()
@@ -90,6 +106,11 @@ final class NavigationController: NSObject, CLLocationManagerDelegate {
         guard let p = RouteProgress.locate(latitude: latitude, longitude: longitude, on: tour, hint: progress?.index) else { return }
         progress = p
         current = tour.samples[p.index]
+        lastCoordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+        let last = track.last
+        if last == nil || hypot((last!.lat - latitude) * 111_320, (last!.lon - longitude) * 75_800) > 20 {
+            track.append(TrackPoint(lat: latitude, lon: longitude, h: tour.samples[p.index].h, time: Date()))
+        }
         currentVerdict = assessment.samples[safe: p.index]?.verdict ?? .good
 
         if p.isOffRoute {
@@ -106,6 +127,7 @@ final class NavigationController: NSObject, CLLocationManagerDelegate {
                               inCoreZone: a.inCoreZone, limit: a.limit, distanceM: Int(d))
             // Pro zusammenhängendem Abschnitt nur einmal ansagen
             if a.index > lastWarnedIndex + 1 {
+                UINotificationFeedbackGenerator().notificationOccurred(a.verdict == .avoid ? .error : .warning)
                 let dir = s.aspect.map { ", \($0.spokenGerman)" } ?? ""
                 let distance = d < 30 ? "Jetzt" : "In \(Int(d / 10) * 10) Metern"
                 if a.verdict == .avoid {

@@ -12,8 +12,6 @@ struct TourMapView: UIViewRepresentable {
     var showSlopes: Bool
     var onSelect: (String) -> Void
 
-    static let winterMap = "https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe-winter/default/current/3857/{z}/{x}/{y}.jpeg"
-    static let slopes = "https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.hangneigung-ueber_30/default/current/3857/{z}/{x}/{y}.png"
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
@@ -23,9 +21,8 @@ struct TourMapView: UIViewRepresentable {
         map.showsUserLocation = true
         map.pointOfInterestFilter = .excludingAll
 
-        let base = MKTileOverlay(urlTemplate: Self.winterMap)
+        let base = CachedTileOverlay(layer: .winter)
         base.canReplaceMapContent = true
-        base.maximumZ = 18
         map.addOverlay(base, level: .aboveLabels)
 
         map.setRegion(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 46.975, longitude: 8.665),
@@ -39,10 +36,9 @@ struct TourMapView: UIViewRepresentable {
         c.parent = self
 
         // Hangneigungsebene ein oder aus
-        let slopeOverlay = map.overlays.first { ($0 as? MKTileOverlay)?.urlTemplate == Self.slopes }
+        let slopeOverlay = map.overlays.first { ($0 as? CachedTileOverlay)?.layer == .slope }
         if showSlopes, slopeOverlay == nil {
-            let o = MKTileOverlay(urlTemplate: Self.slopes)
-            map.addOverlay(o, level: .aboveLabels)
+            map.addOverlay(CachedTileOverlay(layer: .slope), level: .aboveLabels)
         } else if !showSlopes, let slopeOverlay {
             map.removeOverlay(slopeOverlay)
         }
@@ -111,7 +107,7 @@ struct TourMapView: UIViewRepresentable {
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
             if let tiles = overlay as? MKTileOverlay {
                 let r = MKTileOverlayRenderer(tileOverlay: tiles)
-                if tiles.urlTemplate == TourMapView.slopes { r.alpha = 0.45 }
+                if (tiles as? CachedTileOverlay)?.layer == .slope { r.alpha = 0.45 }
                 return r
             }
             if let line = overlay as? ColoredPolyline {

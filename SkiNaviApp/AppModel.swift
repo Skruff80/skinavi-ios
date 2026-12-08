@@ -31,6 +31,9 @@ final class AppModel {
     private(set) var isLoading = false
     private(set) var lastRefresh: Date?
     var selectedTourID: String?
+    /// nil = automatisch, 0 = heute, 1 = morgen
+    private(set) var dayOffset: Int?
+    @ObservationIgnored private var weatherData: [String: Data] = [:]
 
     private let engine = AssessmentEngine()
 
@@ -44,25 +47,32 @@ final class AppModel {
     func weather(for tour: Tour?) -> WeatherConditions? { tour?.area.flatMap { weather[$0] } }
 
     func assessment(for tour: Tour) -> TourAssessment {
-        engine.assess(tour: tour, bulletin: bulletin(for: tour), weather: weather(for: tour))
+        // Gültigkeit des Bulletins zum Start des gewählten Tourenfensters prüfen
+        let at = max(Date(), window.interval.start)
+        return engine.assess(tour: tour, bulletin: bulletin(for: tour), weather: weather(for: tour), at: at)
     }
 
-    /// Heute 07:00 bis 14:00, nach 14 Uhr der nächste Tag.
-    var tourWindow: DateInterval {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(identifier: "Europe/Zurich") ?? .current
-        let now = Date()
-        var day = cal.startOfDay(for: now)
-        if cal.component(.hour, from: now) >= 14, let next = cal.date(byAdding: .day, value: 1, to: day) { day = next }
-        let start = cal.date(bySettingHour: 7, minute: 0, second: 0, of: day) ?? now
-        let end = cal.date(bySettingHour: 14, minute: 0, second: 0, of: day) ?? now.addingTimeInterval(7 * 3600)
-        return DateInterval(start: start, end: end)
+    /// Tourenfenster 07 bis 14 Uhr des gewählten Tages.
+    var window: (interval: DateInterval, dayOffset: Int) { TourWindow.make(dayOffset: dayOffset) }
+    var tourWindow: DateInterval { window.interval }
+    var isPreview: Bool { TourWindow.isPreview(dayOffset: window.dayOffset) }
+
+    func setDay(_ offset: Int) {
+        dayOffset = offset
+        computeWeather()
+    }
+
+    private func computeWeather() {
+        var result: [String: WeatherConditions] = [:]
+        for (area, data) in weatherData {
+            if let w = try? OpenMeteo.conditions(from: data, tourWindow: tourWindow) { result[area] = w }
+        }
+        weather = result
     }
 
     func refresh() async {
         isLoading = true
         defer { isLoading = false; lastRefresh = Date() }
-        let window = tourWindow
         let regions = Set(tours.compactMap(\.regionID))
         do {
             let all = try await Self.fetchBulletins()
@@ -75,11 +85,12 @@ final class AppModel {
         for area in areas {
             guard let p = Self.weatherPoints[area] else { continue }
             do {
-                weather[area] = try await Self.fetchWeather(lat: p.lat, lon: p.lon, elevation: p.elevation, window: window)
+                weatherData[area] = try await Self.fetchWeatherData(lat: p.lat, lon: p.lon, elevation: p.elevation)
             } catch {
                 failed = true
             }
         }
+        computeWeather()
         weatherError = failed ? "Wetter nicht vollständig verfügbar" : nil
     }
 
@@ -98,9 +109,9 @@ final class AppModel {
         return try CAAMLParser.parse(data)
     }
 
-    nonisolated static func fetchWeather(lat: Double, lon: Double, elevation: Int, window: DateInterval) async throws -> WeatherConditions {
+    nonisolated static func fetchWeatherData(lat: Double, lon: Double, elevation: Int) async throws -> Data {
         let url = OpenMeteo.forecastURL(latitude: lat, longitude: lon, elevation: elevation)
         let (data, _) = try await URLSession.shared.data(from: url)
-        return try OpenMeteo.conditions(from: data, tourWindow: window)
+        return data
     }
 }

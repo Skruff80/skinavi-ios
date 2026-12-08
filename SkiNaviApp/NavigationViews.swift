@@ -43,6 +43,7 @@ struct NavigationBanner: View {
 /// Untere Leiste während der Tour.
 struct NavigationPanel: View {
     @Environment(NavigationController.self) private var nav
+    @State private var showSOS = false
 
     var body: some View {
         @Bindable var nav = nav
@@ -57,6 +58,9 @@ struct NavigationPanel: View {
                     .buttonStyle(.borderedProminent).tint(Brand.signal)
                 Toggle(isOn: $nav.voiceEnabled) { Label("Ton", systemImage: "speaker.wave.2.fill") }
                     .toggleStyle(.button).tint(.white)
+                Button { showSOS = true } label: { Text("SOS").fontWeight(.heavy) }
+                    .buttonStyle(.borderedProminent).tint(Verdict.avoid.color)
+                    .accessibilityLabel("Notfall")
                 if nav.isSimulation {
                     Button { nav.simulationSpeed = nav.simulationSpeed >= 4 ? 1 : nav.simulationSpeed * 2 } label: {
                         Text("Tempo \(Int(nav.simulationSpeed))×")
@@ -70,6 +74,7 @@ struct NavigationPanel: View {
         .padding(16)
         .background(Brand.navy, in: UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22))
         .ignoresSafeArea(edges: .bottom)
+        .sheet(isPresented: $showSOS) { EmergencyView(fallback: nav.lastCoordinate) }
     }
 
     private func stat(_ v: String, _ l: String) -> some View {

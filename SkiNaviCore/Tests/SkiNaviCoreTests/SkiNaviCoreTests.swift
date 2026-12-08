@@ -191,3 +191,46 @@ final class StartAdviceTests: XCTestCase {
         XCTAssertNil(StartAdvisor.advice(tour: shady, weather: w))
     }
 }
+
+final class PlanningTests: XCTestCase {
+    let zurich = TimeZone(identifier: "Europe/Zurich")!
+
+    func date(_ d: Int, _ h: Int) -> Date {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = zurich
+        return cal.date(from: DateComponents(year: 2026, month: 12, day: d, hour: h))!
+    }
+
+    func testTourWindowTodayTomorrow() {
+        XCTAssertEqual(TourWindow.make(dayOffset: nil, now: date(8, 9)).interval.start, date(8, 7))
+        XCTAssertEqual(TourWindow.make(dayOffset: nil, now: date(8, 15)).dayOffset, 1)
+        XCTAssertEqual(TourWindow.make(dayOffset: 1, now: date(8, 9)).interval.end, date(9, 14))
+        XCTAssertTrue(TourWindow.isPreview(dayOffset: 1, now: date(8, 9)))
+        XCTAssertFalse(TourWindow.isPreview(dayOffset: 1, now: date(8, 18)))
+    }
+
+    func testLV95MatchesTourData() throws {
+        let catalog = try TourCatalog.load(from: Fixtures.data("tours-stoos.json"))
+        let s = catalog.tours[0].parts[0][5]
+        let c = SwissCoordinates.lv95(latitude: s.lat, longitude: s.lon)
+        XCTAssertLessThan(abs(Double(c.e) - s.e), 3)
+        XCTAssertLessThan(abs(Double(c.n) - s.n), 3)
+    }
+
+    func testTilesForArea() {
+        let t = TileMath.tiles(west: 8.6, east: 8.7, south: 46.95, north: 47.05, zMin: 12, zMax: 13)
+        XCTAssertGreaterThan(t.count, 4)
+        XCTAssertLessThan(t.count, 40)
+        XCTAssertTrue(t.allSatisfy { $0.z == 12 || $0.z == 13 })
+    }
+
+    func testGPXAndTrackLength() {
+        let pts = (0..<3).map { TrackPoint(lat: 47 + Double($0) * 0.001, lon: 8.6, h: 1500 + $0 * 10, time: date(8, 9 + $0)) }
+        let gpx = GPX.document(name: "Huser & Stock", points: pts)
+        XCTAssertTrue(gpx.contains("Huser &amp; Stock"))
+        XCTAssertEqual(gpx.components(separatedBy: "<trkpt").count - 1, 3)
+        let entry = LogEntry(tourID: "t", summit: "S", name: "N", simulated: false, date: date(8, 9), minutes: 60,
+                             track: pts, observations: [], note: "", verdict: 0)
+        XCTAssertEqual(entry.lengthM, 222.6, accuracy: 1)
+    }
+}

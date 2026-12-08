@@ -5,10 +5,24 @@ import SkiNaviCore
 struct TourSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(NavigationController.self) private var nav
+    @State private var showSOS = false
+    @State private var showLogbook = false
+    @State private var offline = OfflineManager.shared
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Picker("Tag", selection: Binding(get: { model.window.dayOffset }, set: { model.setDay($0) })) {
+                        Text("Heute").tag(0)
+                        Text("Morgen").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    if model.isPreview {
+                        Text("Das Bulletin für morgen erscheint um 17 Uhr. Bis dahin gilt die Bewertung mit dem heutigen Bulletin nur als Vorschau.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
                 if let tour = model.selectedTour {
                     let a = model.assessment(for: tour)
                     Section {
@@ -25,6 +39,7 @@ struct TourSheet: View {
                                 .font(.subheadline)
                                 .foregroundStyle(advice.verdict == .good ? Color.primary : Verdict.caution.color)
                         }
+                        ElevationProfileView(tour: tour, assessment: a)
                         stats(tour, a)
                         HStack {
                             Button {
@@ -47,7 +62,7 @@ struct TourSheet: View {
                     }
                 }
                 ForEach(model.areas, id: \.self) { area in
-                Section(area) {
+                Section {
                     ForEach(model.tours.filter { $0.area == area }) { tour in
                         let v = model.assessment(for: tour).verdict
                         Button {
@@ -67,6 +82,12 @@ struct TourSheet: View {
                         .foregroundStyle(.primary)
                         .accessibilityLabel("\(tour.summit), \(tour.name), \(v.german)")
                     }
+                } header: {
+                    HStack {
+                        Text(area)
+                        Spacer()
+                        offlineButton(area)
+                    }
                 }
                 }
                 Section {
@@ -80,10 +101,45 @@ struct TourSheet: View {
             .navigationTitle("SkiNavi")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                Button { Task { await model.refresh() } } label: { Image(systemName: "arrow.clockwise") }
-                    .disabled(model.isLoading)
-                    .accessibilityLabel("Bulletin und Wetter aktualisieren")
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showSOS = true } label: { Text("SOS").fontWeight(.heavy).foregroundStyle(Verdict.avoid.color) }
+                        .accessibilityLabel("Notfall")
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { showLogbook = true } label: { Image(systemName: "book") }
+                        .accessibilityLabel("Tourenbuch")
+                    Button { Task { await model.refresh() } } label: { Image(systemName: "arrow.clockwise") }
+                        .disabled(model.isLoading)
+                        .accessibilityLabel("Bulletin und Wetter aktualisieren")
+                }
             }
+            .sheet(isPresented: $showSOS) { EmergencyView(fallback: nil) }
+        }
+        .sheet(isPresented: $showLogbook) { LogbookView() }
+        .background(
+            EmptyView().sheet(item: Binding(get: { nav.finishedTrip }, set: { nav.finishedTrip = $0 })) { trip in
+                LogEntrySheet(trip: trip)
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func offlineButton(_ area: String) -> some View {
+        if let p = offline.progress[area] {
+            Text("\(Int(p * 100)) %").font(.caption.monospacedDigit())
+        } else {
+            Button {
+                let tours = model.tours.filter { $0.area == area }
+                Task { await offline.download(area: area, tours: tours) }
+            } label: {
+                if let d = offline.savedDate(area: area) {
+                    Label("Offline \(d.formatted(date: .numeric, time: .omitted))", systemImage: "checkmark.icloud")
+                } else {
+                    Label("Offline speichern", systemImage: "icloud.and.arrow.down")
+                }
+            }
+            .font(.caption.weight(.semibold))
+            .textCase(nil)
         }
     }
 
