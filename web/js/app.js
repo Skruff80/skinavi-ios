@@ -1,6 +1,6 @@
 import * as C from './core.js';
 
-const VERSION = '0.6.0';
+const VERSION = '0.7.0';
 // Wetterpunkt pro Gebiet (Punktprognose Open Meteo)
 const AREA_WX = {
   'Stoos und Fronalpstock': { lat: 46.969, lon: 8.638, elevation: 1900, label: 'Fronalpstock 1900 m' },
@@ -316,6 +316,7 @@ function renderSheet() {
     ${adv ? `<div class="advice c${adv.verdict}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm.5-13H11v6l5.2 3.1.8-1.2-4.5-2.7V7Z"/></svg><span>${esc(adv.text)}</span></div>` : ''}
     ${profileSVG(t, a)}
     <div class="kv">${stat(t.ascent ?? '–', 'Hm Aufstieg')}${stat(esc(t.ascentTime ?? '–'), 'Aufstieg')}${stat(`${maxSlope}°`, 'steilste Stelle')}${stat(`${(t.lengthM / 1000).toFixed(1)} km`, 'Länge')}</div>
+    ${weatherDays(t)}
     <ul class="reasons">${a.reasons.map((r) => `<li><span class="dot d${r.verdict}"></span><span>${esc(r.text)}</span></li>`).join('')}</ul>
     ${t.sacUrl ? `<a class="link" href="${esc(t.sacUrl)}" target="_blank" rel="noopener">Beschreibung im SAC Tourenportal ›</a>` : ''}
     <h3 class="sect">Weitere Touren im Gebiet ${esc(t.area)}</h3>
@@ -379,6 +380,73 @@ function setDay(d) {
   computeWeather();
   recompute();
   renderAll();
+}
+
+const fmtTemp = (v) => (v == null ? '–' : `${Math.round(v) < 0 ? '−' : ''}${Math.abs(Math.round(v))}`);
+
+/** Wetter heute und morgen für das Gebiet der Tour, mit Einschätzung pro Tag. */
+function weatherDays(t) {
+  const raw = st.weatherRaw.get(t.area);
+  const p = AREA_WX[t.area];
+  if (!raw) return `<h3 class="sect">Wetter</h3><p class="small">${esc(st.weatherErr || 'Wetter wird geladen …')}</p>`;
+  const days = [0, 1].map((d) => {
+    const win = C.tourWindow(new Date(), d);
+    let w = null;
+    try { w = C.condenseWeather(raw, win.start, win.end); } catch { /* keine Daten */ }
+    return { d, win, w, risk: w ? C.weatherRisk(t, w) : null };
+  });
+  const tile = ({ d, win, w, risk }) => {
+    const past = d === 0 && Date.now() > win.end.getTime() ? ' <span class="small">(vorbei)</span>' : '';
+    const label = `${d === 0 ? 'Heute' : 'Morgen'} ${fmtDate(win.start)}${past}`;
+    if (!w) return `<div class="wxday"><div class="wxhead"><b>${label}</b></div><p class="small">Keine Prognose</p></div>`;
+    const dir = w.windFrom != null ? ` aus ${C.ASPECT_DE[C.compass(w.windFrom)]}` : '';
+    const vis = w.visibility >= 1000 ? `${Math.round(w.visibility / 1000)} km` : `${Math.round(w.visibility)} m`;
+    const more = risk.reasons.length > 1 ? `<p class="small">${risk.reasons.slice(1).map((r) => esc(r.text)).join('<br>')}</p>` : '';
+    return `<div class="wxday">
+      <div class="wxhead"><b>${label}</b><span class="pill v${risk.verdict}">${C.VERDICT_DE[risk.verdict]}</span></div>
+      <dl>
+        <dt>Böen</dt><dd>${Math.round(w.gust)} km/h${dir}</dd>
+        <dt>Temperatur</dt><dd>${fmtTemp(w.tempMin)} bis ${fmtTemp(w.tempMax)} °C</dd>
+        <dt>Neuschnee 72 h</dt><dd>${Math.round(w.snow72)} cm</dd>
+        <dt>Sicht</dt><dd>${vis}</dd>
+        <dt>0° Grenze</dt><dd>${Math.round(w.freezing)} m</dd>
+      </dl>
+      <p class="wxsum">${esc(risk.summary)}</p>${more}
+    </div>`;
+  };
+  return `<h3 class="sect">Wetter für diese Tour <span>07 bis 14 Uhr</span></h3>
+    <div class="wxdays">${days.map(tile).join('')}</div>
+    <details class="wxhours"><summary>Stundenverlauf</summary>${days.filter((x) => x.w).map((x) => hourChart(x, t)).join('')}</details>
+    <p class="small">Prognose für das Gebiet ${esc(t.area)} (${esc(p?.label || '')}), Open Meteo.</p>`;
+}
+
+/** Kleine Verlaufsgrafiken: Böen, Nullgradgrenze mit Gipfelhöhe, Temperatur. */
+function hourChart({ d, win, w }, t) {
+  const hrs = w.hours;
+  const W = 320, rowH = 46, padL = 70, padR = 8;
+  const X = (i) => (padL + (i / Math.max(1, hrs.length - 1)) * (W - padL - padR)).toFixed(1);
+  const row = (k, label, unit, vals, lo, hi, color, refs) => {
+    const top = k * (rowH + 8) + 6, Y = (v) => (top + rowH - ((v - lo) / Math.max(1, hi - lo)) * rowH).toFixed(1);
+    const pts = vals.map((v, i) => (v == null ? null : `${X(i)},${Y(v)}`)).filter(Boolean).join(' ');
+    const refLines = refs.filter((r) => r.v >= lo && r.v <= hi).map((r) => `<line x1="${padL}" x2="${W - padR}" y1="${Y(r.v)}" y2="${Y(r.v)}" stroke="${r.c}" stroke-dasharray="3 3"/><text x="${W - padR}" y="${Number(Y(r.v)) - 2}" font-size="9" fill="${r.c}" text-anchor="end">${r.t}</text>`).join('');
+    const last = vals.filter((v) => v != null).pop();
+    return `<text x="0" y="${top + 14}" font-size="11" font-weight="600" fill="#14212e">${label}</text>
+      <text x="0" y="${top + 28}" font-size="11" fill="#5d6b78">${last != null ? `${Math.round(last)} ${unit}` : ''}</text>
+      <rect x="${padL}" y="${top}" width="${W - padL - padR}" height="${rowH}" fill="#f3f5f7" rx="4"/>${refLines}
+      <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round"/>`;
+  };
+  const g = hrs.map((h) => h.gust), z = hrs.map((h) => h.z), tp = hrs.map((h) => h.temp);
+  const num = (a) => a.filter((v) => v != null);
+  const zl = Math.min(...num(z), t.summitAltitude) - 200, zh = Math.max(...num(z), t.summitAltitude) + 200;
+  const tl = Math.min(...num(tp), 0) - 2, th = Math.max(...num(tp), 0) + 2;
+  const svgH = 3 * (rowH + 8) + 18;
+  const ticks = hrs.map((h, i) => (i % 2 === 0 ? `<text x="${X(i)}" y="${svgH - 2}" font-size="9" fill="#5d6b78" text-anchor="middle">${new Date(h.t).getHours()}</text>` : '')).join('');
+  return `<p class="small" style="margin:10px 0 2px"><b>${d === 0 ? 'Heute' : 'Morgen'} ${fmtDate(win.start)}</b></p>
+    <svg class="wxchart" viewBox="0 0 ${W} ${svgH}" role="img" aria-label="Stundenverlauf ${d === 0 ? 'heute' : 'morgen'}">
+      ${row(0, 'Böen', 'km/h', g, 0, Math.max(80, ...num(g)), '#0b63ce', [{ v: 45, c: '#e7a700', t: '45' }, { v: 70, c: '#e0262f', t: '70' }])}
+      ${row(1, '0° Grenze', 'm', z, zl, zh, '#7a4fd0', [{ v: t.summitAltitude, c: '#14212e', t: 'Gipfel' }])}
+      ${row(2, 'Temp.', '°C', tp, tl, th, '#e0262f', [{ v: 0, c: '#5d6b78', t: '0 °C' }])}
+      ${ticks}</svg>`;
 }
 
 /** Höhenprofil mit Ampelfarben pro Abschnitt. */

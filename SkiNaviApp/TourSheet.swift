@@ -41,6 +41,7 @@ struct TourSheet: View {
                         }
                         ElevationProfileView(tour: tour, assessment: a)
                         stats(tour, a)
+                        WeatherDaysView(tour: tour)
                         HStack {
                             Button {
                                 nav.start(tour: tour, assessment: a, simulate: false)

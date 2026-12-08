@@ -40,6 +40,7 @@ Vor einer Veröffentlichung klären, ob dieser Unterschied für Nutzer genügt.
 | A21 | Alle Touren auf der Karte in Ampelfarbe, gewählte Tour hervorgehoben, Auswahl per Klick auf Route oder Gipfelpunkt, Name beim Überfahren | umgesetzt (Web und iOS) |
 | A22 | Breiter Bildschirm: Details als Seitenleiste über die ganze Höhe; Handy: ziehbares Detailfeld (klein, halb, gross), weitere Touren im Gebiet direkt im Detail | umgesetzt (Web) |
 | A23 | Aktualität: Bulletin und Wetter beim Start, beim Zurückkehren in die App und alle 5 Minuten prüfen; neu laden nach 30 Minuten oder nach einer Ausgabezeit des SLF (08 und 17 Uhr); Kopfzeile warnt bei abgelaufenem Bulletin oder Stand älter als 3 Stunden; letzter Stand bleibt ohne Netz verfügbar | umgesetzt (Web und iOS) |
+| A24 | Wetter in den Tourdetails: Kacheln Heute und Morgen (07 bis 14 Uhr) mit Ampel und Einschätzung für diese Tour, Böen mit Windrichtung, Temperatur, Neuschnee, Sicht, Nullgradgrenze; aufklappbarer Stundenverlauf; Prognose pro Gebiet | umgesetzt (Web und iOS) |
 
 ## Bewertungsmodell
 
@@ -69,6 +70,10 @@ Ausnahmen von Rot (Entscheid 08.12.2026):
 * Wetterregeln (Neuschnee, Sturm, Sicht) können weiterhin rot ergeben.
 
 4. Wetter verschärft: mindestens 30 cm Neuschnee in 72 h macht Hänge ab 30° rot; besonnte Hänge ab 28° unter der Nullgradgrenze werden gelb (Nassschnee).
+
+Triebschnee durch Wind (Entscheid 08.12.2026): Bei Böen ab 40 km/h und mindestens 5 cm Neuschnee in 72 h wird Schnee in die Leehänge verfrachtet. Lee sind die Gegenrichtung der Windrichtung (bei der stärksten Böe) und ihre beiden Nachbarn, bei Wind aus NW also O, SO und S. Hat die Tour Hänge ab 30° in diesen Expositionen: gelb mit Hinweis.
+
+Wetterkacheln pro Tag: gleiche Wetterregeln wie die Ampel, zusätzlich Nassschnee, wenn besonnte Hänge ab 28° zeitweise unter der Nullgradgrenze liegen. Ohne Hinweis: «Wetter unkritisch für diese Tour».
 
 Pro Tour zusätzlich: Sturmböen ab 70 km/h (rot ab 2000 m), Böen ab 45 km/h gelb, Neuschnee ab 20 cm gelb und ab 50 cm rot, Sicht unter 2 km gelb und unter 500 m rot bei steilen oder hohen Touren, fehlendes oder abgelaufenes Bulletin gelb.
 

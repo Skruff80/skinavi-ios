@@ -99,7 +99,8 @@ test('Open Meteo Fenster', () => {
     wind_gusts_10m: [10, 80, 30, 55, 40, 99], snowfall: [5, 7, 0, 1, 0, 20], visibility: [24000, 1000, 20000, 800, 15000, 100],
     freezing_level_height: [1500, 1400, 1800, 2100, 2600, 900] } };
   const w = C.condenseWeather(json, new Date('2026-12-08T06:00:00Z'), new Date('2026-12-08T13:00:00Z'));
-  assert.deepEqual({ ...w, freezingHours: undefined }, { gust: 55, snow72: 12, visibility: 800, freezing: 2600, freezingHours: undefined });
+  assert.deepEqual({ gust: w.gust, snow72: w.snow72, visibility: w.visibility, freezing: w.freezing }, { gust: 55, snow72: 12, visibility: 800, freezing: 2600 });
+  assert.equal(w.hours.length, 3);
 });
 
 test('Position auf der Route und Warnung voraus', () => {
@@ -206,4 +207,33 @@ test('Hinweis zur Aktualität', () => {
   assert.equal(C.staleness(b, new Date(2026, 11, 9, 10), new Date(2026, 11, 9, 10, 10)), null);
   assert.match(C.staleness(b, new Date(2026, 11, 9, 10), new Date(2026, 11, 9, 18)), /abgelaufen/);
   assert.match(C.staleness(null, new Date(2026, 11, 9, 6), new Date(2026, 11, 9, 10)), /vor 4 Stunden/);
+});
+
+test('Temperatur und Windrichtung', () => {
+  const json = { hourly: { time: ['2026-12-08T06:00', '2026-12-08T09:00', '2026-12-08T12:00'],
+    wind_gusts_10m: [20, 60, 30], wind_direction_10m: [200, 315, 90], snowfall: [0, 0, 0], visibility: [9e3, 9e3, 9e3],
+    freezing_level_height: [1000, 1200, 1500], temperature_2m: [-6, -3, -1] } };
+  const w = C.condenseWeather(json, new Date('2026-12-08T06:00:00Z'), new Date('2026-12-08T13:00:00Z'));
+  assert.equal(w.tempMin, -6);
+  assert.equal(w.tempMax, -1);
+  assert.equal(w.windFrom, 315);
+  assert.equal(C.compass(315), 'NW');
+  assert.deepEqual([...C.leeAspects(315)].sort(), ['E', 'S', 'SE']);
+});
+
+test('Wetterrisiko: Triebschnee in Leehänge der Tour', () => {
+  const t = tour([20, 34, 35, 34, 20], 'SE', 2300);
+  const windy = { gust: 50, snow72: 10, visibility: 20000, freezing: 1000, windFrom: 315 };
+  const r = C.weatherRisk(t, windy);
+  assert.equal(r.verdict, C.CAUTION);
+  assert.ok(r.reasons.some((x) => x.text.startsWith('Wind aus NW')));
+  // gleicher Wind, aber Hänge im Luv: kein Triebschnee Hinweis
+  const luv = C.weatherRisk(tour([20, 34, 35, 34, 20], 'NW', 2300), windy);
+  assert.ok(!luv.reasons.some((x) => x.text.startsWith('Wind aus')));
+  // ruhiges Wetter
+  const calmRisk = C.weatherRisk(tour([20, 22]), calm);
+  assert.equal(calmRisk.verdict, C.GOOD);
+  assert.equal(calmRisk.summary, 'Wetter unkritisch für diese Tour.');
+  // assess übernimmt den Triebschnee Hinweis
+  assert.ok(C.assess(t, bulletin(1), windy, now).reasons.some((x) => x.text.startsWith('Wind aus NW')));
 });

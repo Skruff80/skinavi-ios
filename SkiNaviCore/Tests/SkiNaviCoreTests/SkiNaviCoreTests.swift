@@ -306,3 +306,44 @@ final class RefreshPolicyTests: XCTestCase {
         XCTAssertEqual(RefreshPolicy.staleness(bulletin: nil, dataTime: at(9, 6), now: at(9, 10)), "Stand vor 4 Stunden, bitte aktualisieren")
     }
 }
+
+final class WeatherRiskTests: XCTestCase {
+    let now = Date(timeIntervalSince1970: 1_796_731_000)
+
+    func tour(_ slopes: [Double], aspect: Aspect) -> Tour {
+        let samples = slopes.enumerated().map { i, s in
+            TourSample(lon: 8.6, lat: 47 + Double(i) * 0.0005, e: 2_691_000, n: 1_203_000 + Double(i) * 60, h: 2300, slope: s, aspect: aspect)
+        }
+        return Tour(id: "t", summit: "T", summitAltitude: 2300, name: "T", parts: [samples])
+    }
+
+    func testTemperatureAndWindDirection() throws {
+        let json = """
+        {"timezone":"GMT","hourly":{"time":["2026-12-08T06:00","2026-12-08T09:00","2026-12-08T12:00"],
+        "wind_gusts_10m":[20,60,30],"wind_direction_10m":[200,315,90],"snowfall":[0,0,0],"visibility":[9000,9000,9000],
+        "freezing_level_height":[1000,1200,1500],"temperature_2m":[-6,-3,-1]}}
+        """
+        let iso = ISO8601DateFormatter()
+        let window = DateInterval(start: iso.date(from: "2026-12-08T06:00:00Z")!, end: iso.date(from: "2026-12-08T13:00:00Z")!)
+        let w = try OpenMeteo.conditions(from: Data(json.utf8), tourWindow: window)
+        XCTAssertEqual(w.minTemperatureC, -6)
+        XCTAssertEqual(w.maxTemperatureC, -1)
+        XCTAssertEqual(w.windFromDeg, 315)
+        XCTAssertEqual(w.hours.count, 3)
+        XCTAssertEqual(AssessmentEngine.compass(315), .nw)
+        XCTAssertEqual(AssessmentEngine.leeAspects(315), [.e, .se, .s])
+    }
+
+    func testWindSlabOnLeeSlopes() throws {
+        let windy = WeatherConditions(maxGustKmh: 50, newSnow72hCm: 10, minVisibilityM: 20_000, maxFreezingLevelM: 1000, windFromDeg: 315)
+        let r = try XCTUnwrap(AssessmentEngine.weatherRisk(tour: tour([20, 34, 35, 34, 20], aspect: .se), weather: windy))
+        XCTAssertEqual(r.verdict, .caution)
+        XCTAssertTrue(r.reasons.contains { $0.text.hasPrefix("Wind aus NW") })
+        let luv = try XCTUnwrap(AssessmentEngine.weatherRisk(tour: tour([20, 34, 35, 34, 20], aspect: .nw), weather: windy))
+        XCTAssertFalse(luv.reasons.contains { $0.text.hasPrefix("Wind aus") })
+        let calm = WeatherConditions(maxGustKmh: 20, newSnow72hCm: 0, minVisibilityM: 20_000, maxFreezingLevelM: 1000)
+        let ok = try XCTUnwrap(AssessmentEngine.weatherRisk(tour: tour([20, 22], aspect: .n), weather: calm))
+        XCTAssertEqual(ok.verdict, .good)
+        XCTAssertEqual(ok.summary, "Wetter unkritisch für diese Tour.")
+    }
+}

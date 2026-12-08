@@ -108,6 +108,13 @@ final class AppModel {
         computeWeather()
     }
 
+    /// Wetter eines Gebiets im Tourenfenster von heute (0) oder morgen (1), unabhängig von der Tagwahl.
+    func weather(area: String?, dayOffset: Int) -> (window: DateInterval, conditions: WeatherConditions?) {
+        let window = TourWindow.make(dayOffset: dayOffset).interval
+        guard let area, let data = weatherData[area] else { return (window, nil) }
+        return (window, try? OpenMeteo.conditions(from: data, tourWindow: window))
+    }
+
     private func computeWeather() {
         var result: [String: WeatherConditions] = [:]
         for (area, data) in weatherData {

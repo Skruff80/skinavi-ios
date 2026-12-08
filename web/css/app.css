@@ -166,3 +166,14 @@ textarea{width:100%;min-height:90px;font:inherit;font-size:16px;border:1.5px sol
 #sheetBody{padding-bottom:28px}
 .chip-bulletin.stale{box-shadow:0 0 0 3px var(--caution),0 2px 10px rgba(0,0,0,.15)}
 .chip-bulletin .stalenote{color:#9a6b00;font-weight:700;white-space:normal}
+.wxdays{display:grid;grid-template-columns:1fr;gap:8px;margin:6px 0 6px}
+.wxday{background:var(--bg);border-radius:12px;padding:10px}
+.wxhead{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14.5px;margin-bottom:8px;flex-wrap:wrap}
+.pill{color:#fff;border-radius:999px;padding:2px 8px;font-size:12px;font-weight:700;white-space:nowrap}
+.wxday dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:13.5px}
+.wxday dt{color:var(--mute)}
+.wxday dd{margin:0;text-align:right;font-weight:600;white-space:nowrap}
+.wxsum{font-size:13px;margin:8px 0 0;line-height:1.35}
+.wxhours summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center}
+.wxchart{width:100%;height:auto;display:block}
+

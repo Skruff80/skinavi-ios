@@ -84,7 +84,7 @@ export const isValid = (b, d) => d >= b.validFrom && d <= b.validUntil;
 export function openMeteoURL(lat, lon, elevation) {
   const q = new URLSearchParams({
     latitude: lat.toFixed(4), longitude: lon.toFixed(4),
-    hourly: 'wind_gusts_10m,snowfall,visibility,freezing_level_height',
+    hourly: 'wind_gusts_10m,wind_direction_10m,snowfall,visibility,freezing_level_height,temperature_2m',
     past_days: '3', forecast_days: '2', timezone: 'GMT',
   });
   if (elevation != null) q.set('elevation', String(elevation));
@@ -96,7 +96,9 @@ export function condenseWeather(json, start, end) {
   const h = json.hourly;
   const snowStart = start.getTime() - 72 * 3600e3;
   let gust = 0, snow = 0, vis = Infinity, freeze = 0, any = false;
+  let tMin = Infinity, tMax = -Infinity, windFrom = null;
   const freezingHours = [];
+  const hours = [];
   h.time.forEach((t, i) => {
     const ms = Date.parse(t.length === 16 ? `${t}:00Z` : t);
     if (Number.isNaN(ms)) return;
@@ -106,12 +108,80 @@ export function condenseWeather(json, start, end) {
     }
     if (ms < start.getTime() || ms > end.getTime()) return;
     any = true;
-    if (h.wind_gusts_10m?.[i] != null) gust = Math.max(gust, h.wind_gusts_10m[i]);
+    hours.push({ t: ms, gust: h.wind_gusts_10m?.[i] ?? null, dir: h.wind_direction_10m?.[i] ?? null, snow: h.snowfall?.[i] ?? null,
+      z: h.freezing_level_height?.[i] ?? null, temp: h.temperature_2m?.[i] ?? null, vis: h.visibility?.[i] ?? null });
+    if (h.wind_gusts_10m?.[i] != null && h.wind_gusts_10m[i] >= gust) {
+      gust = h.wind_gusts_10m[i];
+      if (h.wind_direction_10m?.[i] != null) windFrom = h.wind_direction_10m[i]; // Richtung bei der stärksten Böe
+    }
+    if (h.temperature_2m?.[i] != null) { tMin = Math.min(tMin, h.temperature_2m[i]); tMax = Math.max(tMax, h.temperature_2m[i]); }
     if (h.visibility?.[i] != null) vis = Math.min(vis, h.visibility[i]);
     if (h.freezing_level_height?.[i] != null) freeze = Math.max(freeze, h.freezing_level_height[i]);
   });
   if (!any) throw new Error('Keine Wetterdaten im Tourenfenster');
-  return { gust, snow72: Math.round(snow * 10) / 10, visibility: Number.isFinite(vis) ? vis : 50000, freezing: freeze, freezingHours };
+  return {
+    gust, snow72: Math.round(snow * 10) / 10, visibility: Number.isFinite(vis) ? vis : 50000, freezing: freeze, freezingHours,
+    tempMin: Number.isFinite(tMin) ? tMin : null, tempMax: Number.isFinite(tMax) ? tMax : null, windFrom, hours,
+  };
+}
+
+/** Windrichtung in Grad (woher) als Himmelsrichtung. */
+export const compass = (deg) => ASPECTS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+
+/** Hänge, in die Wind aus `deg` Schnee verfrachtet: die Gegenrichtung und ihre Nachbarn (Lee). */
+export function leeAspects(deg) {
+  const i = ASPECTS.indexOf(compass(deg));
+  return new Set([ASPECTS[(i + 3) % 8], ASPECTS[(i + 4) % 8], ASPECTS[(i + 5) % 8]]);
+}
+
+/** Neigung jeder Stichprobe, über drei Nachbarn geglättet, in Reihenfolge von tour.samples. */
+export function smoothedSlopes(tour) {
+  return tour.parts.flatMap((part) => medianSmoothed(part.map((s) => s.slope)));
+}
+
+/**
+ * Wetterbedingte Gründe für eine Tour. Wird von assess verwendet und für die Wetterkacheln pro Tag.
+ * slopes: geglättete Neigung pro Stichprobe (smoothedSlopes).
+ */
+export function weatherReasons(tour, slopes, weather) {
+  const reasons = [];
+  const high = tour.highest >= 2000;
+  if (weather.gust >= 70) reasons.push({ verdict: high ? AVOID : CAUTION, text: `Sturmböen bis ${Math.round(weather.gust)} km/h: Grat und Gipfel gefährlich, Triebschnee wird laufend aufgebaut.` });
+  else if (weather.gust >= 45) reasons.push({ verdict: CAUTION, text: `Starke Böen bis ${Math.round(weather.gust)} km/h am Grat.` });
+  if (weather.snow72 >= 50) reasons.push({ verdict: AVOID, text: `${Math.round(weather.snow72)} cm Neuschnee in 72 h: Hänge über 30° meiden.` });
+  else if (weather.snow72 >= 20) reasons.push({ verdict: CAUTION, text: `${Math.round(weather.snow72)} cm Neuschnee in 72 h: frische Triebschneeansammlungen beachten.` });
+  // Triebschnee: Wind mit lockerem Schnee verfrachtet in Leehänge
+  if (weather.windFrom != null && weather.gust >= 40 && weather.snow72 >= 5) {
+    const lee = leeAspects(weather.windFrom);
+    if (tour.samples.some((s, i) => slopes[i] >= 30 && lee.has(s.aspect))) {
+      const names = ASPECTS.filter((a) => lee.has(a)).map((a) => ASPECT_DE[a]).join(', ');
+      reasons.push({ verdict: CAUTION, text: `Wind aus ${ASPECT_DE[compass(weather.windFrom)]} mit Böen bis ${Math.round(weather.gust)} km/h verfrachtet Neuschnee in ${names} Hänge. Die Tour hat steile Hänge in diesen Expositionen.` });
+    }
+  }
+  const maxSlope = Math.max(0, ...slopes);
+  if (weather.visibility < 500) reasons.push({ verdict: maxSlope > 30 || high ? AVOID : CAUTION, text: 'Sicht unter 500 m: Gelände und Hänge kaum beurteilbar.' });
+  else if (weather.visibility < 2000) reasons.push({ verdict: CAUTION, text: `Eingeschränkte Sicht (${Math.round(weather.visibility)} m).` });
+  if (weather.freezing > tour.highest && tour.samples.some((s, i) => slopes[i] >= 28 && SUNNY.has(s.aspect))) {
+    reasons.push({ verdict: CAUTION, text: `Nullgradgrenze ${Math.round(weather.freezing)} m über dem Gipfel: früh starten, besonnte Hänge vor Mittag abfahren.` });
+  }
+  return reasons;
+}
+
+/**
+ * Einschätzung, ob das Wetter eines Tages ein Risiko für diese Tour bedeutet (Wetterkacheln).
+ * Enthält zusätzlich Nassschnee an besonnten Steilhängen unter der Nullgradgrenze.
+ */
+export function weatherRisk(tour, weather) {
+  if (!weather) return null;
+  const slopes = smoothedSlopes(tour);
+  const reasons = weatherReasons(tour, slopes, weather);
+  const wet = tour.samples.some((s, i) => slopes[i] >= 28 && SUNNY.has(s.aspect) && weather.freezing > s.h);
+  if (wet && weather.freezing <= tour.highest) {
+    reasons.push({ verdict: CAUTION, text: 'Nassschnee: besonnte Hänge ab 28° liegen zeitweise unter der Nullgradgrenze. Früh begehen.' });
+  }
+  reasons.sort((a, b) => b.verdict - a.verdict);
+  const verdict = Math.max(GOOD, ...reasons.map((r) => r.verdict));
+  return { verdict, reasons, summary: reasons.length ? reasons[0].text : 'Wetter unkritisch für diese Tour.' };
 }
 
 /**
@@ -254,17 +324,7 @@ export function assess(tour, bulletin, weather, now = new Date(), cautionMargin 
   reasons.push(...stretches(samples, tour));
 
   if (weather) {
-    const high = tour.highest >= 2000;
-    if (weather.gust >= 70) reasons.push({ verdict: high ? AVOID : CAUTION, text: `Sturmböen bis ${Math.round(weather.gust)} km/h: Grat und Gipfel gefährlich, Triebschnee wird laufend aufgebaut.` });
-    else if (weather.gust >= 45) reasons.push({ verdict: CAUTION, text: `Starke Böen bis ${Math.round(weather.gust)} km/h am Grat.` });
-    if (weather.snow72 >= 50) reasons.push({ verdict: AVOID, text: `${Math.round(weather.snow72)} cm Neuschnee in 72 h: Hänge über 30° meiden.` });
-    else if (weather.snow72 >= 20) reasons.push({ verdict: CAUTION, text: `${Math.round(weather.snow72)} cm Neuschnee in 72 h: frische Triebschneeansammlungen beachten.` });
-    const maxSlope = Math.max(0, ...samples.map((s) => s.slope));
-    if (weather.visibility < 500) reasons.push({ verdict: maxSlope > 30 || high ? AVOID : CAUTION, text: 'Sicht unter 500 m: Gelände und Hänge kaum beurteilbar.' });
-    else if (weather.visibility < 2000) reasons.push({ verdict: CAUTION, text: `Eingeschränkte Sicht (${Math.round(weather.visibility)} m).` });
-    if (weather.freezing > tour.highest && samples.some((a) => a.slope >= 28 && SUNNY.has(tour.samples[a.index].aspect))) {
-      reasons.push({ verdict: CAUTION, text: `Nullgradgrenze ${Math.round(weather.freezing)} m über dem Gipfel: früh starten, besonnte Hänge vor Mittag abfahren.` });
-    }
+    reasons.push(...weatherReasons(tour, samples.map((x) => x.slope), weather));
   } else {
     reasons.push({ verdict: CAUTION, text: 'Keine Wetterprognose geladen.' });
   }
