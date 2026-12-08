@@ -13,7 +13,7 @@ struct ContentView: View {
                 tours: model.tours,
                 selectedID: model.selectedTourID,
                 assessment: model.selectedTour.map { model.assessment(for: $0) },
-                verdicts: Dictionary(uniqueKeysWithValues: model.tours.map { ($0.id, model.assessment(for: $0).verdict) }),
+                verdicts: Dictionary(model.tours.map { ($0.id, model.assessment(for: $0).verdict) }, uniquingKeysWith: { a, _ in a }),
                 simulatedPosition: nav.simulatedPosition,
                 showSlopes: showSlopes,
                 onSelect: { id in if !nav.isActive { model.selectedTourID = id } }
