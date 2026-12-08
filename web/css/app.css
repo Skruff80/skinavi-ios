@@ -43,10 +43,11 @@ a{color:var(--accent)}
 .sw input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
 
 /* Sheet */
-.sheet{position:absolute;left:0;right:0;bottom:0;z-index:700;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -4px 20px rgba(0,0,0,.15);max-height:86%;display:flex;flex-direction:column;transition:height .25s ease}
-.sheet.peek{height:min(260px,40%)}
-.sheet.full{height:86%}
-.grab{flex:none;border:0;background:none;height:24px;position:relative}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:1001;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -4px 20px rgba(0,0,0,.15);max-height:86%;display:flex;flex-direction:column;transition:height .25s ease}
+.sheet.peek{height:min(250px,34%)}
+.sheet.half{height:58%}
+.sheet.full{height:90%}
+.grab{flex:none;border:0;background:none;height:30px;position:relative;touch-action:none;cursor:grab}
 .grab::after{content:"";position:absolute;left:50%;top:9px;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:#cfd6dd}
 #sheetBody{overflow-y:auto;padding:0 14px 16px;flex:1}
 .verdict{border-radius:14px;padding:12px 14px;color:#fff;margin-bottom:10px}
@@ -114,7 +115,22 @@ a{color:var(--accent)}
 .navbtns .btn{flex:1}
 .me{width:20px;height:20px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 0 0 6px rgba(11,99,206,.25)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media (min-width:760px){.sheet{left:12px;right:auto;width:400px;bottom:12px;border-radius:18px}.sheet.peek{height:min(320px,45%)}}
+/* Breiter Bildschirm: Detailfeld als Seitenleiste über die ganze Höhe */
+@media (min-width:760px){
+  .sheet,.sheet.peek,.sheet.half,.sheet.full{left:0;right:auto;top:0;bottom:0;width:min(420px,40vw);height:auto;max-height:none;border-radius:0;box-shadow:2px 0 16px rgba(0,0,0,.14);transition:none}
+  .grab{display:none}
+  #sheetBody{padding-top:16px}
+  .topbar{left:calc(min(420px,40vw) + 12px);right:auto;max-width:520px}
+  .layers{right:62px}
+  .navbanner{left:12px;right:auto;width:min(520px,60vw)}
+}
+.minilist{display:grid;gap:2px;margin:6px 0 12px}
+.minirow{display:grid;grid-template-columns:12px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:9px 4px;border-bottom:1px solid var(--line);font-size:14.5px}
+.minirow small{color:var(--mute)}
+.minirow .sac{font-size:12.5px;font-weight:700;color:var(--mute)}
+.minirow:hover{background:var(--bg)}
+.tourtip{font-size:13px;line-height:1.35}
+.seltip{font-weight:700}
 .sect{font-size:17px;margin:10px 2px 0}.sect span{font-weight:500;color:var(--mute);font-size:14px}
 details.problem summary{cursor:pointer;min-height:32px}
 .card.notice{border-left:6px solid var(--accent)}

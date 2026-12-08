@@ -37,6 +37,8 @@ Vor einer Veröffentlichung klären, ob dieser Unterschied für Nutzer genügt.
 | A18 | Offline Paket pro Gebiet: Winterkarte und Hangneigung Zoom 11 bis 15 | umgesetzt (Web und iOS, iOS speichert jede angezeigte Kachel) |
 | A19 | Tourenbuch: Track, Beobachtungen, Notizen, GPX Export, nur lokal gespeichert | umgesetzt (Web und iOS) |
 | A20 | Funktionen A15 bis A19 in der nativen App | umgesetzt, Test auf dem Gerät offen |
+| A21 | Alle Touren auf der Karte in Ampelfarbe, gewählte Tour hervorgehoben, Auswahl per Klick auf Route oder Gipfelpunkt, Name beim Überfahren | umgesetzt (Web und iOS) |
+| A22 | Breiter Bildschirm: Details als Seitenleiste über die ganze Höhe; Handy: ziehbares Detailfeld (klein, halb, gross), weitere Touren im Gebiet direkt im Detail | umgesetzt (Web) |
 
 ## Bewertungsmodell
 

@@ -1,6 +1,6 @@
 import * as C from './core.js';
 
-const VERSION = '0.3.1';
+const VERSION = '0.4.0';
 // Wetterpunkt pro Gebiet (Punktprognose Open Meteo)
 const AREA_WX = {
   'Stoos und Fronalpstock': { lat: 46.969, lon: 8.638, elevation: 1900, label: 'Fronalpstock 1900 m' },
@@ -135,19 +135,44 @@ function initMap() {
   if (store.get('sn.slope') !== false) slopeLayer.addTo(map); else $('lySlope').checked = false;
   allLayer = L.layerGroup().addTo(map);
   selLayer = L.layerGroup().addTo(map);
-  map.on('click', () => { $('layers').hidden = true; });
+  map.on('click', () => { $('layers').hidden = true; if (!isWide() && sheetState !== 'peek') setSheet('peek'); });
+}
+
+const isWide = () => window.matchMedia('(min-width: 760px)').matches;
+
+/** Abstand, damit Routen nicht unter Seitenleiste oder Detailfeld liegen. */
+function mapPadding() {
+  if (isWide()) return { paddingTopLeft: [($('sheet').offsetWidth || 400) + 30, 80], paddingBottomRight: [70, 40] };
+  return { paddingTopLeft: [30, 90], paddingBottomRight: [30, ($('sheet').offsetHeight || 260) + 20] };
+}
+
+function tourLabel(t) {
+  const v = st.assess.get(t.id)?.verdict ?? C.GOOD;
+  return `<b>${esc(t.summit)} ${t.summitAltitude} m</b><br>${esc(t.name)}<br><span style="color:${VCOL[v]};font-weight:700">● ${C.VERDICT_DE[v]}</span>${t.difficulty ? ` · ${esc(t.difficulty)}` : ''}`;
 }
 
 function drawRoutes(fit) {
   allLayer.clearLayers();
   selLayer.clearLayers();
+  const hasSel = !!selTour();
   for (const t of st.tours) {
     if (t.id === st.sel) continue;
+    const v = st.assess.get(t.id)?.verdict ?? C.GOOD;
+    const base = { color: VCOL[v], weight: 3.5, opacity: hasSel ? 0.55 : 0.85, lineCap: 'round', interactive: false };
+    const lines = t.parts.map((part) => L.polyline(part.map((s) => [s.lat, s.lon]), base).addTo(allLayer));
+    const hover = (on) => lines.forEach((l) => l.setStyle(on ? { weight: 6, opacity: 1 } : base));
     for (const part of t.parts) {
-      const ll = part.map((s) => [s.lat, s.lon]);
-      L.polyline(ll, { color: '#3c4650', weight: 2.5, dashArray: '6 5', opacity: 0.8 }).addTo(allLayer);
-      L.polyline(ll, { color: '#000', weight: 18, opacity: 0 }).on('click', (e) => { L.DomEvent.stop(e); select(t.id, true); }).addTo(allLayer);
+      L.polyline(part.map((s) => [s.lat, s.lon]), { color: '#000', weight: 20, opacity: 0 })
+        .bindTooltip(tourLabel(t), { sticky: true, direction: 'top', className: 'tourtip' })
+        .on('mouseover', () => hover(true)).on('mouseout', () => hover(false))
+        .on('click', (e) => { L.DomEvent.stop(e); select(t.id, false); })
+        .addTo(allLayer);
     }
+    const top = t.samples.reduce((m, s) => (s.h > m.h ? s : m));
+    L.circleMarker([top.lat, top.lon], { radius: 5, color: '#fff', weight: 2, fillColor: VCOL[v], fillOpacity: 1 })
+      .bindTooltip(tourLabel(t), { direction: 'top', className: 'tourtip' })
+      .on('click', (e) => { L.DomEvent.stop(e); select(t.id, false); })
+      .addTo(allLayer);
   }
   const t = selTour();
   if (!t) return;
@@ -155,25 +180,27 @@ function drawRoutes(fit) {
   let off = 0;
   const bounds = [];
   for (const part of t.parts) {
+    bounds.push(...part.map((s) => [s.lat, s.lon]));
+    L.polyline(part.map((s) => [s.lat, s.lon]), { color: '#14212e', weight: 13, opacity: 0.35, lineCap: 'round', interactive: false }).addTo(selLayer);
+    L.polyline(part.map((s) => [s.lat, s.lon]), { color: '#fff', weight: 10, opacity: 1, lineCap: 'round', interactive: false }).addTo(selLayer);
     let i = 0;
     while (i < part.length - 1) {
       const v = a.samples[off + i].verdict;
       let j = i + 1;
       while (j < part.length - 1 && a.samples[off + j].verdict === v) j++;
-      const ll = part.slice(i, j + 1).map((s) => [s.lat, s.lon]);
-      bounds.push(...ll);
-      L.polyline(ll, { color: '#fff', weight: 10, opacity: 1, lineCap: 'round' }).addTo(selLayer);
-      L.polyline(ll, { color: VCOL[v], weight: 6, opacity: 1, lineCap: 'round' }).addTo(selLayer);
+      L.polyline(part.slice(i, j + 1).map((s) => [s.lat, s.lon]), { color: VCOL[v], weight: 6, opacity: 1, lineCap: 'round', interactive: false }).addTo(selLayer);
       i = j;
     }
     off += part.length;
   }
   const top = t.samples.reduce((m, s) => (s.h > m.h ? s : m));
-  L.circleMarker([top.lat, top.lon], { radius: 6, color: '#fff', weight: 2, fillColor: '#14212e', fillOpacity: 1 })
-    .bindTooltip(`${esc(t.summit)} ${t.summitAltitude} m`, { permanent: true, direction: 'top', offset: [0, -6] }).addTo(selLayer);
-  if (fit && bounds.length) {
-    const sheetH = $('sheet').offsetHeight || 260;
-    map.fitBounds(bounds, { paddingTopLeft: [30, 90], paddingBottomRight: [30, sheetH + 20], maxZoom: 15 });
+  L.circleMarker([top.lat, top.lon], { radius: 7, color: '#fff', weight: 2.5, fillColor: '#14212e', fillOpacity: 1 })
+    .bindTooltip(`${esc(t.summit)} ${t.summitAltitude} m`, { permanent: true, direction: 'top', offset: [0, -7], className: 'seltip' }).addTo(selLayer);
+  if (bounds.length) {
+    const b = L.latLngBounds(bounds);
+    const pad = mapPadding();
+    if (fit) map.fitBounds(b, { ...pad, maxZoom: 15 });
+    else if (!map.getBounds().contains(b)) map.fitBounds(b, { ...pad, maxZoom: map.getZoom() });
   }
 }
 
@@ -181,11 +208,54 @@ function select(id, fit) {
   if (st.nav) return;
   st.sel = id;
   store.set('sn.sel', id);
+  if (!isWide() && sheetState === 'peek') setSheet('half');
+  $('sheetBody').scrollTop = 0;
   drawRoutes(fit);
   renderChip();
   renderSheet();
   renderTours();
   renderBulletin();
+}
+
+// ---------- Detailfeld auf dem Handy ----------
+
+let sheetState = 'peek';
+const SHEET_STATES = ['peek', 'half', 'full'];
+
+function setSheet(state) {
+  sheetState = state;
+  const s = $('sheet');
+  s.style.height = '';
+  SHEET_STATES.forEach((k) => s.classList.toggle(k, k === state));
+}
+
+function initSheetDrag() {
+  const sheet = $('sheet'), grab = $('grab');
+  let startY = 0, startH = 0, moved = false, dragging = false;
+  grab.addEventListener('pointerdown', (e) => {
+    if (isWide()) return;
+    dragging = true; moved = false; startY = e.clientY; startH = sheet.offsetHeight;
+    sheet.style.transition = 'none';
+    grab.setPointerCapture(e.pointerId);
+  });
+  grab.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dy = startY - e.clientY;
+    if (Math.abs(dy) > 4) moved = true;
+    const max = sheet.parentElement.offsetHeight * 0.9;
+    sheet.style.height = `${Math.min(max, Math.max(120, startH + dy))}px`;
+  });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    sheet.style.transition = '';
+    if (!moved) { setSheet(SHEET_STATES[(SHEET_STATES.indexOf(sheetState) + 1) % 3]); return; }
+    const ratio = sheet.offsetHeight / sheet.parentElement.offsetHeight;
+    setSheet(ratio < 0.33 ? 'peek' : ratio < 0.7 ? 'half' : 'full');
+  };
+  grab.addEventListener('pointerup', end);
+  grab.addEventListener('pointercancel', end);
+  window.matchMedia('(min-width: 760px)').addEventListener('change', () => { setSheet(sheetState); map.invalidateSize(); });
 }
 
 // ---------- Darstellung ----------
@@ -215,7 +285,9 @@ function renderSheet() {
   const a = st.assess.get(t.id);
   const maxSlope = Math.round(Math.max(...a.samples.map((s) => s.slope)));
   const adv = C.startAdvice(t, selWeather());
-  $('sheetBody').innerHTML = `${daySeg()}
+  const siblings = st.tours.filter((x) => x.area === t.area && x.id !== t.id)
+    .sort((x, y) => st.assess.get(x.id).verdict - st.assess.get(y.id).verdict || x.summit.localeCompare(y.summit));
+  $('sheetBody').innerHTML = `
     <div class="verdict v${a.verdict}">
       <h2>${C.VERDICT_DE[a.verdict]}: ${esc(t.summit)} ${t.summitAltitude} m</h2>
       <p class="sub">${esc(t.name)}${t.difficulty ? ` · ${esc(t.difficulty)}` : ''}</p>
@@ -225,11 +297,17 @@ function renderSheet() {
       <button class="btn primary" data-act="start">Tour starten</button>
       <button class="btn secondary" data-act="sim">Simulieren</button>
     </div>
+    ${daySeg()}
     ${adv ? `<div class="advice c${adv.verdict}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm.5-13H11v6l5.2 3.1.8-1.2-4.5-2.7V7Z"/></svg><span>${esc(adv.text)}</span></div>` : ''}
     ${profileSVG(t, a)}
     <div class="kv">${stat(t.ascent ?? '–', 'Hm Aufstieg')}${stat(esc(t.ascentTime ?? '–'), 'Aufstieg')}${stat(`${maxSlope}°`, 'steilste Stelle')}${stat(`${(t.lengthM / 1000).toFixed(1)} km`, 'Länge')}</div>
     <ul class="reasons">${a.reasons.map((r) => `<li><span class="dot d${r.verdict}"></span><span>${esc(r.text)}</span></li>`).join('')}</ul>
     ${t.sacUrl ? `<a class="link" href="${esc(t.sacUrl)}" target="_blank" rel="noopener">Beschreibung im SAC Tourenportal ›</a>` : ''}
+    <h3 class="sect">Weitere Touren im Gebiet ${esc(t.area)}</h3>
+    <div class="minilist">${siblings.map((x) => {
+      const v = st.assess.get(x.id).verdict;
+      return `<button class="minirow" data-tour="${esc(x.id)}"><span class="dot d${v}"></span><span><b>${esc(x.summit)}</b> <small>${esc(x.name)}</small></span><span class="sac">${esc(x.difficulty ?? '')}</span></button>`;
+    }).join('')}</div>
     <p class="small">Gebiet ${esc(t.area)}, SLF Region ${esc(t.regionName || t.regionID || 'unbekannt')}. Planungshilfe, ersetzt keine Beurteilung vor Ort. Bulletin ${st.bulletinAt ? `Stand ${fmtTime(st.bulletinAt)}` : 'fehlt'}${st.bulletinErr ? ` (${esc(st.bulletinErr)})` : ''}.</p>`;
 }
 
@@ -343,12 +421,15 @@ function bind() {
   $('lySlope').addEventListener('change', (e) => { e.target.checked ? slopeLayer.addTo(map) : slopeLayer.remove(); store.set('sn.slope', e.target.checked); });
   $('lyTours').addEventListener('change', (e) => { e.target.checked ? allLayer.addTo(map) : allLayer.remove(); });
   $('btnLocate').addEventListener('click', locateOnce);
-  $('grab').addEventListener('click', () => { const s = $('sheet'); s.classList.toggle('full'); s.classList.toggle('peek'); });
+
   $('toursBody').addEventListener('click', (e) => { const b = e.target.closest('[data-tour]'); if (b) { showTab('map'); select(b.dataset.tour, true); } });
   $('sheetBody').addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
     if (b) startNav(b.dataset.act === 'sim');
+    const r = e.target.closest('[data-tour]');
+    if (r) { select(r.dataset.tour, true); $('sheetBody').scrollTop = 0; }
   });
+  initSheetDrag();
   $('navStop').addEventListener('click', () => stopNav());
   $('navVoice').addEventListener('click', (e) => {
     st.voice = !st.voice;

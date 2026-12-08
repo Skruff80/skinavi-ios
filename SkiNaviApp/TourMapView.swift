@@ -8,6 +8,8 @@ struct TourMapView: UIViewRepresentable {
     var tours: [Tour]
     var selectedID: String?
     var assessment: TourAssessment?
+    /// Ampel aller Touren, damit auch nicht gewählte Touren eingefärbt werden.
+    var verdicts: [String: Verdict] = [:]
     var simulatedPosition: CLLocationCoordinate2D?
     var showSlopes: Bool
     var onSelect: (String) -> Void
@@ -49,9 +51,8 @@ struct TourMapView: UIViewRepresentable {
         for tour in tours where tour.id != selectedID {
             for part in tour.parts where part.count > 1 {
                 let line = ColoredPolyline(coordinates: part.map(\.coordinate), count: part.count)
-                line.color = UIColor.darkGray.withAlphaComponent(0.7)
-                line.width = 2.5
-                line.dashed = true
+                line.color = (verdicts[tour.id] ?? .good).uiColor.withAlphaComponent(selectedID == nil ? 0.85 : 0.55)
+                line.width = 3.5
                 map.addOverlay(line, level: .aboveLabels)
             }
         }
