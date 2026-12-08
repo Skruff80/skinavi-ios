@@ -2,7 +2,7 @@
 
 Web App und iOS App für Skitourengänger in der Region Stoos und Fronalpstock. Sie zeigt echte Skitourenrouten auf der swisstopo Winterkarte, bewertet jede Tour mit einer Ampel anhand von SLF Lawinenbulletin, Wetterprognose und Hangneigung und warnt während der Tour per Sprachansage vor kritischen Hängen.
 
-> **Privates Projekt.** SkiNavi ist ein privates Projekt ohne kommerzielle Absicht. Ich besitze keine Rechte an den verwendeten Daten. Alle Rechte an Karten, Geländedaten, Skitourenrouten, Lawinenbulletin, Wetterdaten und Tourenbeschreibungen liegen bei den jeweiligen Anbietern (swisstopo, SLF, Open Meteo, SAC). Die Daten werden gemäss deren Nutzungsbedingungen mit Quellenangabe verwendet.
+> **Privates Projekt.** SkiNavi ist ein privates Projekt ohne kommerzielle Absicht. Ich skruff80 besitze keine Rechte an den verwendeten Daten. Alle Rechte an Karten, Geländedaten, Skitourenrouten, Lawinenbulletin, Wetterdaten und Tourenbeschreibungen liegen bei den jeweiligen Anbietern (swisstopo, SLF, Open Meteo, SAC). Die Daten werden gemäss deren Nutzungsbedingungen mit Quellenangabe verwendet.
 
 > Die Ampel ist eine Planungshilfe. Sie ersetzt weder das vollständige Lawinenbulletin noch die Beurteilung vor Ort, Ausbildung und Notfallausrüstung.
 
