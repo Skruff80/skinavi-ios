@@ -1,6 +1,6 @@
 # SkiNavi
 
-Web App und iOS App für Skitourengänger in der Region Stoos und Fronalpstock. Sie zeigt echte Skitourenrouten auf der swisstopo Winterkarte, bewertet jede Tour mit einer Ampel anhand von SLF Lawinenbulletin, Wetterprognose und Hangneigung und warnt während der Tour per Sprachansage vor kritischen Hängen.
+Web App und iOS App für Skitourengänger in den Gebieten Stoos und Fronalpstock sowie Mythen. Sie zeigt echte Skitourenrouten auf der swisstopo Winterkarte, bewertet jede Tour mit einer Ampel anhand von SLF Lawinenbulletin, Wetterprognose und Hangneigung und warnt während der Tour per Sprachansage vor kritischen Hängen.
 
 > **Privates Projekt.** SkiNavi ist ein privates Projekt ohne kommerzielle Absicht. Ich skruff80 besitze keine Rechte an den verwendeten Daten. Alle Rechte an Karten, Geländedaten, Skitourenrouten, Lawinenbulletin, Wetterdaten und Tourenbeschreibungen liegen bei den jeweiligen Anbietern (swisstopo, SLF, Open Meteo, SAC). Die Daten werden gemäss deren Nutzungsbedingungen mit Quellenangabe verwendet.
 
@@ -13,8 +13,8 @@ Web App und iOS App für Skitourengänger in der Region Stoos und Fronalpstock. 
 | `web/` | Web App (PWA) für das iPhone ohne Mac: Leaflet Karte, gleiche Bewertungslogik in `web/js/core.js`, Tests in `web/test/`. Wird über GitHub Pages veröffentlicht. |
 | `SkiNaviCore/` | Swift Paket ohne UI: Datenmodelle, SLF CAAML Parser, Open Meteo, Bewertungslogik, Routenfortschritt. Mit Tests. |
 | `SkiNaviApp/` | SwiftUI App: Karte (MapKit mit swisstopo Kacheln), Tourenliste, Ampel, Navigation mit GPS oder Simulation. |
-| `data/tours-stoos.json` | 11 Skitouren mit Stichproben alle 60 m: Höhe, Hangneigung, Exposition. |
-| `tools/build_tour_data.py` | Erzeugt `data/tours-stoos.json` aus swisstopo Daten. |
+| `data/tours.json` | 26 Skitouren (Stoos und Fronalpstock, Mythen) mit SLF Warnregion und Stichproben alle 60 m: Höhe, Hangneigung, Exposition. |
+| `tools/build_tour_data.py` | Erzeugt `data/tours.json` aus swisstopo und SLF Daten. Gebiete in `AREAS` ergänzen. |
 | `prototype/` | Klickbarer Web Prototyp (fiktives Gebiet) als Referenz für Abläufe und Design. |
 | `docs/` | Anforderungen, Bewertungsmodell und offene Punkte. |
 
@@ -27,7 +27,7 @@ Web App und iOS App für Skitourengänger in der Region Stoos und Fronalpstock. 
 Lokal testen:
 
 ```bash
-cp data/tours-stoos.json web/data/   # einmalig, web/data ist ignoriert
+cp data/tours.json web/data/   # einmalig, web/data ist ignoriert
 python3 -m http.server -d web 8000   # dann http://localhost:8000
 node --test web/test/core.test.mjs
 ```
@@ -58,7 +58,7 @@ swift test --package-path SkiNaviCore
 python3 tools/build_tour_data.py
 ```
 
-Das Skript lädt die Skitourenrouten (Ebene `ch.swisstopo-karto.skitouren`) im Gebiet und fragt für jede Stichprobe fünf Höhenwerte beim swisstopo Höhendienst ab. Daraus entstehen Neigung und Exposition. Die Höhenwerte werden in `tools/.cache/` zwischengespeichert.
+Das Skript lädt die Skitourenrouten (Ebene `ch.swisstopo-karto.skitouren`) der Gebiete, ordnet jede Tour über die Regionsumrisse des SLF ihrer Warnregion zu und fragt für jede Stichprobe fünf Höhenwerte beim swisstopo Höhendienst ab. Daraus entstehen Neigung und Exposition. Die Höhenwerte werden in `tools/.cache/` zwischengespeichert.
 
 ## Datenquellen und Lizenzen
 

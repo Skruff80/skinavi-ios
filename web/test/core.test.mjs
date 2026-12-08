@@ -113,3 +113,14 @@ test('Position auf der Route und Warnung voraus', () => {
   assert.equal(w.sample.index, 12);
   assert.ok(w.distance > 80 && w.distance <= 150);
 });
+
+test('Tourendaten: jede Tour hat Gebiet und SLF Region', () => {
+  const cat = JSON.parse(readFileSync(new URL('../../data/tours.json', import.meta.url)));
+  assert.ok(cat.tours.length >= 26);
+  assert.deepEqual(cat.meta.areas, ['Stoos und Fronalpstock', 'Mythen']);
+  for (const t of cat.tours) {
+    assert.ok(cat.meta.areas.includes(t.area), t.summit);
+    assert.match(t.regionID, /^CH-\d{4}$/, t.summit);
+    assert.ok(C.prepareTour(t).samples.length > 5);
+  }
+});

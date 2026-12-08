@@ -1,8 +1,11 @@
 import * as C from './core.js';
 
-const VERSION = '0.1.1';
-const REGION = 'CH-2133'; // SLF Warnregion Stoos
-const WX = { lat: 46.969, lon: 8.638, elevation: 1900 }; // Wetterpunkt Fronalpstock
+const VERSION = '0.2.0';
+// Wetterpunkt pro Gebiet (Punktprognose Open Meteo)
+const AREA_WX = {
+  'Stoos und Fronalpstock': { lat: 46.969, lon: 8.638, elevation: 1900, label: 'Fronalpstock 1900 m' },
+  Mythen: { lat: 47.031, lon: 8.687, elevation: 1700, label: 'Mythen 1700 m' },
+};
 const TILES = {
   winter: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe-winter/default/current/3857/{z}/{x}/{y}.jpeg',
   slope: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.hangneigung-ueber_30/default/current/3857/{z}/{x}/{y}.png',
@@ -10,9 +13,9 @@ const TILES = {
 const VCOL = ['#2e9e5b', '#e7a700', '#e0262f'];
 
 const st = {
-  tours: [], source: '', sel: null, assess: new Map(),
-  bulletin: null, bulletinAt: null, bulletinErr: null,
-  weather: null, weatherAt: null, weatherErr: null,
+  tours: [], areas: [], source: '', sel: null, assess: new Map(),
+  bulletins: new Map(), bulletinAt: null, bulletinErr: null,
+  weather: new Map(), weatherAt: null, weatherErr: null,
   nav: null, voice: true,
 };
 const $ = (id) => document.getElementById(id);
@@ -51,53 +54,59 @@ function elevationIcon(lower, size = 64) {
 // ---------- Daten laden ----------
 
 async function loadTours() {
-  const res = await fetch('data/tours-stoos.json');
+  const res = await fetch('data/tours.json');
   const cat = await res.json();
   st.tours = cat.tours.map(C.prepareTour);
+  st.areas = cat.meta.areas || [...new Set(st.tours.map((t) => t.area))];
   st.source = cat.meta.source;
   const last = store.get('sn.sel');
   st.sel = st.tours.find((t) => t.id === last)?.id ?? st.tours.find((t) => t.summit === 'Huser Stock')?.id ?? st.tours[0]?.id;
 }
 
 async function loadConditions() {
-  $('btnRefresh')?.classList.add('busy');
   const win = C.tourWindow();
+  const regions = [...new Set(st.tours.map((t) => t.regionID).filter(Boolean))];
   await Promise.all([
     (async () => {
+      let doc;
       try {
-        const doc = await (await fetch(C.BULLETIN_URL, { cache: 'no-store' })).json();
-        const b = C.bulletinFor(doc, REGION);
-        if (!b) throw new Error('Region fehlt');
-        const raw = doc.bulletins.find((x) => x.regions.some((r) => r.regionID === REGION));
-        store.set('sn.bulletin', { at: Date.now(), raw: { bulletins: [raw] } });
-        st.bulletin = b; st.bulletinAt = new Date(); st.bulletinErr = null;
+        doc = await (await fetch(C.BULLETIN_URL, { cache: 'no-store' })).json();
+        const raw = { bulletins: doc.bulletins.filter((b) => b.regions.some((r) => regions.includes(r.regionID))) };
+        store.set('sn.bulletins', { at: Date.now(), raw });
+        st.bulletinAt = new Date(); st.bulletinErr = null;
       } catch {
-        const c = store.get('sn.bulletin');
-        if (c) { st.bulletin = C.bulletinFor(c.raw, REGION); st.bulletinAt = new Date(c.at); st.bulletinErr = 'offline, gespeicherter Stand'; } else st.bulletinErr = 'Bulletin nicht verfügbar';
+        const c = store.get('sn.bulletins');
+        if (c) { doc = c.raw; st.bulletinAt = new Date(c.at); st.bulletinErr = 'offline, gespeicherter Stand'; } else st.bulletinErr = 'Bulletin nicht verfügbar';
       }
+      st.bulletins.clear();
+      if (doc) for (const b of C.parseCAAML(doc)) if (regions.includes(b.regionID)) st.bulletins.set(b.regionID, b);
     })(),
-    (async () => {
+    ...st.areas.map(async (area) => {
+      const p = AREA_WX[area];
+      if (!p) return;
+      const key = `sn.weather.${area}`;
       try {
-        const json = await (await fetch(C.openMeteoURL(WX.lat, WX.lon, WX.elevation), { cache: 'no-store' })).json();
-        store.set('sn.weather', { at: Date.now(), raw: json });
-        st.weather = C.condenseWeather(json, win.start, win.end); st.weatherAt = new Date(); st.weatherErr = null;
+        const json = await (await fetch(C.openMeteoURL(p.lat, p.lon, p.elevation), { cache: 'no-store' })).json();
+        store.set(key, { at: Date.now(), raw: json });
+        st.weather.set(area, C.condenseWeather(json, win.start, win.end)); st.weatherAt = new Date(); st.weatherErr = null;
       } catch {
-        const c = store.get('sn.weather');
-        try { st.weather = C.condenseWeather(c.raw, win.start, win.end); st.weatherAt = new Date(c.at); st.weatherErr = 'offline, gespeicherter Stand'; } catch { st.weatherErr = 'Wetter nicht verfügbar'; }
+        const c = store.get(key);
+        try { st.weather.set(area, C.condenseWeather(c.raw, win.start, win.end)); st.weatherAt = new Date(c.at); st.weatherErr = 'offline, gespeicherter Stand'; } catch { st.weatherErr = 'Wetter nicht verfügbar'; }
       }
-    })(),
+    }),
   ]);
-  $('btnRefresh')?.classList.remove('busy');
   recompute();
   renderAll();
 }
 
 function recompute() {
   st.assess.clear();
-  for (const t of st.tours) st.assess.set(t.id, C.assess(t, st.bulletin, st.weather));
+  for (const t of st.tours) st.assess.set(t.id, C.assess(t, st.bulletins.get(t.regionID) || null, st.weather.get(t.area) || null));
 }
 
 const selTour = () => st.tours.find((t) => t.id === st.sel);
+const selBulletin = () => st.bulletins.get(selTour()?.regionID) || null;
+const selWeather = () => st.weather.get(selTour()?.area) || null;
 
 // ---------- Karte ----------
 
@@ -105,7 +114,7 @@ let map, slopeLayer, allLayer, selLayer, meMarker;
 
 function initMap() {
   map = L.map('map', { zoomControl: false, attributionControl: true, maxBounds: [[45.7, 5.8], [47.9, 10.6]] })
-    .setView([46.975, 8.665], 13);
+    .setView([47.0, 8.69], 12);
   L.tileLayer(TILES.winter, { maxZoom: 18, attribution: '©swisstopo · SLF · Open Meteo' }).addTo(map);
   slopeLayer = L.tileLayer(TILES.slope, { maxZoom: 18, opacity: 0.45 });
   if (store.get('sn.slope') !== false) slopeLayer.addTo(map); else $('lySlope').checked = false;
@@ -158,8 +167,10 @@ function select(id, fit) {
   st.sel = id;
   store.set('sn.sel', id);
   drawRoutes(fit);
+  renderChip();
   renderSheet();
   renderTours();
+  renderBulletin();
 }
 
 // ---------- Darstellung ----------
@@ -174,11 +185,11 @@ function renderAll() {
 }
 
 function renderChip() {
-  const b = st.bulletin;
+  const b = selBulletin();
   const r = b && C.maxRating(b);
-  const w = st.weather;
+  const w = selWeather();
   $('chipBulletin').innerHTML = `${levelIcon(r?.level)}<span><b>${r ? `Gefahr ${C.LEVEL_DE[r.level]}` : esc(st.bulletinErr || 'Bulletin wird geladen …')}</b>
-    <small>${b ? `${esc(b.regionName)}` : ''}${w ? ` · Böen ${Math.round(w.gust)} km/h · 0° ${Math.round(w.freezing)} m` : ''}</small></span>`;
+    <small>${b ? `Region ${esc(b.regionName)}` : ''}${w ? ` · Böen ${Math.round(w.gust)} km/h · 0° ${Math.round(w.freezing)} m` : ''}</small></span>`;
 }
 
 function stat(v, l) { return `<div><b>${v}</b><span>${l}</span></div>`; }
@@ -201,28 +212,25 @@ function renderSheet() {
     <div class="kv">${stat(t.ascent ?? '–', 'Hm Aufstieg')}${stat(esc(t.ascentTime ?? '–'), 'Aufstieg')}${stat(`${maxSlope}°`, 'steilste Stelle')}${stat(`${(t.lengthM / 1000).toFixed(1)} km`, 'Länge')}</div>
     <ul class="reasons">${a.reasons.map((r) => `<li><span class="dot d${r.verdict}"></span><span>${esc(r.text)}</span></li>`).join('')}</ul>
     ${t.sacUrl ? `<a class="link" href="${esc(t.sacUrl)}" target="_blank" rel="noopener">Beschreibung im SAC Tourenportal ›</a>` : ''}
-    <p class="small">Planungshilfe, ersetzt keine Beurteilung vor Ort. Bulletin ${st.bulletinAt ? `Stand ${fmtTime(st.bulletinAt)}` : 'fehlt'}${st.bulletinErr ? ` (${esc(st.bulletinErr)})` : ''}.</p>`;
+    <p class="small">Gebiet ${esc(t.area)}, SLF Region ${esc(t.regionName || t.regionID || 'unbekannt')}. Planungshilfe, ersetzt keine Beurteilung vor Ort. Bulletin ${st.bulletinAt ? `Stand ${fmtTime(st.bulletinAt)}` : 'fehlt'}${st.bulletinErr ? ` (${esc(st.bulletinErr)})` : ''}.</p>`;
 }
 
-function renderBulletin() {
-  const b = st.bulletin, w = st.weather;
-  let html = '';
-  if (!b) {
-    html += `<div class="card"><h2>${esc(st.bulletinErr || 'Bulletin wird geladen …')}</h2><p class="small">Ohne Bulletin bewertet SkiNavi nur das Gelände.</p></div>`;
-  } else {
-    const r = C.maxRating(b);
-    html += `<div class="card">
-      <div class="danger-head">${levelIcon(r.level, 56)}<div><h2>${r.level} ${C.LEVEL_DE[r.level]}${r.subdivision ? `, ${C.SUB_DE[r.subdivision]}` : ''}</h2>
-      <div class="small">Region ${esc(b.regionName)} · gültig ${fmtDate(b.validFrom)} ${fmtTime(b.validFrom)} bis ${fmtDate(b.validUntil)} ${fmtTime(b.validUntil)}</div></div></div>
-      ${b.problems.map((p) => `<div class="problem"><h3>${esc(C.PROBLEM_DE[p.type] || p.type)}</h3>
-        <div class="icons"><figure>${aspectRose(p.aspects)}<figcaption>Exposition</figcaption></figure><figure>${elevationIcon(p.lower)}<figcaption>${p.lower != null ? `über ${p.lower} m` : 'alle Höhen'}</figcaption></figure></div>
-        <p class="pre">${esc(p.comment.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''))}</p></div>`).join('')}
-      ${b.snowpack ? `<div class="problem"><h3>Schneedecke</h3><p class="pre">${esc(b.snowpack.replace(/<[^>]+>/g, ''))}</p></div>` : ''}
-      <p class="small">Quelle: <a href="https://www.slf.ch/de/lawinenbulletin-und-schneesituation.html" target="_blank" rel="noopener">WSL Institut für Schnee und Lawinenforschung SLF</a>, CC BY 4.0${st.bulletinErr ? ` · ${esc(st.bulletinErr)}` : ''}</p>
-    </div>`;
-  }
-  const win = C.tourWindow();
-  html += `<div class="card"><h2>Wetter im Tourenfenster</h2><p class="small">${fmtDate(win.start)}, ${fmtTime(win.start)} bis ${fmtTime(win.end)} · Fronalpstock 1900 m</p>`;
+function bulletinCard(b) {
+  const r = C.maxRating(b);
+  const n = st.tours.filter((t) => t.regionID === b.regionID).length;
+  return `<div class="card">
+    <div class="danger-head">${levelIcon(r.level, 56)}<div><h2>${esc(b.regionName)}: ${r.level} ${C.LEVEL_DE[r.level]}${r.subdivision ? `, ${C.SUB_DE[r.subdivision]}` : ''}</h2>
+    <div class="small">${n} ${n === 1 ? 'Tour' : 'Touren'} · gültig ${fmtDate(b.validFrom)} ${fmtTime(b.validFrom)} bis ${fmtDate(b.validUntil)} ${fmtTime(b.validUntil)}</div></div></div>
+    ${b.problems.map((p) => `<div class="problem"><h3>${esc(C.PROBLEM_DE[p.type] || p.type)}</h3>
+      <div class="icons"><figure>${aspectRose(p.aspects)}<figcaption>Exposition</figcaption></figure><figure>${elevationIcon(p.lower)}<figcaption>${p.lower != null ? `über ${p.lower} m` : 'alle Höhen'}</figcaption></figure></div>
+      <p class="pre">${esc(p.comment.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''))}</p></div>`).join('')}
+    ${b.snowpack ? `<details class="problem"><summary><b>Schneedecke</b></summary><p class="pre">${esc(b.snowpack.replace(/<[^>]+>/g, ''))}</p></details>` : ''}
+  </div>`;
+}
+
+function weatherCard(area, w) {
+  const p = AREA_WX[area];
+  let html = `<div class="card"><h2>Wetter ${esc(area)}</h2>`;
   if (w) {
     const flag = (v, a, b2) => (v >= b2 ? 'var(--avoid)' : v >= a ? 'var(--caution)' : 'transparent');
     const visFlag = w.visibility < 500 ? 'var(--avoid)' : w.visibility < 2000 ? 'var(--caution)' : 'transparent';
@@ -230,19 +238,34 @@ function renderBulletin() {
       <div style="border-color:${flag(w.gust, 45, 70)}"><b>${Math.round(w.gust)}</b><span>Böen km/h</span></div>
       <div style="border-color:${flag(w.snow72, 20, 50)}"><b>${Math.round(w.snow72)} cm</b><span>Neuschnee 72 h</span></div>
       <div style="border-color:${visFlag}"><b>${w.visibility >= 1000 ? `${Math.round(w.visibility / 1000)} km` : `${Math.round(w.visibility)} m`}</b><span>Sicht</span></div>
-      <div><b>${Math.round(w.freezing)}</b><span>0° Grenze m</span></div></div>
-      <p class="small" style="margin-top:8px">Quelle: Open Meteo, CC BY 4.0${st.weatherErr ? ` · ${esc(st.weatherErr)}` : ''}</p>`;
+      <div><b>${Math.round(w.freezing)}</b><span>0° Grenze m</span></div></div>`;
   } else html += `<p>${esc(st.weatherErr || 'Wird geladen …')}</p>`;
-  html += '</div>';
+  return `${html}<p class="small" style="margin-top:8px">Prognosepunkt ${esc(p?.label || '')}</p></div>`;
+}
+
+function renderBulletin() {
+  const win = C.tourWindow();
+  const first = selTour()?.regionID;
+  const list = [...st.bulletins.values()].sort((a, b) => (b.regionID === first) - (a.regionID === first) || a.regionName.localeCompare(b.regionName));
+  let html = list.length ? list.map(bulletinCard).join('')
+    : `<div class="card"><h2>${esc(st.bulletinErr || 'Bulletin wird geladen …')}</h2><p class="small">Ohne Bulletin bewertet SkiNavi nur das Gelände.</p></div>`;
+  html += `<p class="small">Lawinenbulletin: <a href="https://www.slf.ch/de/lawinenbulletin-und-schneesituation.html" target="_blank" rel="noopener">WSL Institut für Schnee und Lawinenforschung SLF</a>, CC BY 4.0${st.bulletinAt ? ` · Stand ${fmtTime(st.bulletinAt)}` : ''}${st.bulletinErr ? ` · ${esc(st.bulletinErr)}` : ''}</p>`;
+  html += `<h2 class="sect">Wetter im Tourenfenster ${fmtDate(win.start)}, ${fmtTime(win.start)} bis ${fmtTime(win.end)}</h2>`;
+  html += st.areas.map((a) => weatherCard(a, st.weather.get(a))).join('');
+  html += `<p class="small">Wetter: Open Meteo, CC BY 4.0${st.weatherErr ? ` · ${esc(st.weatherErr)}` : ''}</p>`;
   $('bulletinBody').innerHTML = html;
 }
 
 function renderTours() {
-  const order = [...st.tours].sort((a, b) => st.assess.get(a.id).verdict - st.assess.get(b.id).verdict || a.summit.localeCompare(b.summit));
-  $('toursBody').innerHTML = order.map((t) => {
+  const row = (t) => {
     const v = st.assess.get(t.id).verdict;
     return `<button class="tourrow" data-tour="${esc(t.id)}" aria-label="${esc(`${t.summit}, ${t.name}, ${C.VERDICT_DE[v]}`)}">
-      <span class="dot d${v}"></span><span><b>${esc(t.summit)} ${t.summitAltitude} m</b><small>${esc(t.name)}</small></span><span class="sac">${esc(t.difficulty ?? '')}</span></button>`;
+      <span class="dot d${v}"></span><span><b>${esc(t.summit)} ${t.summitAltitude} m</b><small>${esc(t.name)} · ${esc(t.regionName || '')}</small></span><span class="sac">${esc(t.difficulty ?? '')}</span></button>`;
+  };
+  $('toursBody').innerHTML = st.areas.map((area) => {
+    const list = st.tours.filter((t) => t.area === area)
+      .sort((a, b) => st.assess.get(a.id).verdict - st.assess.get(b.id).verdict || a.summit.localeCompare(b.summit));
+    return `<h2 class="sect">${esc(area)} <span>${list.length} Touren</span></h2>${list.map(row).join('')}`;
   }).join('') + `<p class="small">${esc(st.source)}</p>`;
 }
 

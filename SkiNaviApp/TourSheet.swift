@@ -41,8 +41,9 @@ struct TourSheet: View {
                         }
                     }
                 }
-                Section("Touren Stoos und Fronalpstock") {
-                    ForEach(model.tours) { tour in
+                ForEach(model.areas, id: \.self) { area in
+                Section(area) {
+                    ForEach(model.tours.filter { $0.area == area }) { tour in
                         let v = model.assessment(for: tour).verdict
                         Button {
                             model.selectedTourID = tour.id
@@ -51,7 +52,7 @@ struct TourSheet: View {
                                 Circle().fill(v.color).frame(width: 12, height: 12)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("\(tour.summit) \(tour.summitAltitude) m").font(.body.weight(.semibold))
-                                    Text(tour.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    Text("\(tour.name) · \(tour.regionName ?? "")").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer()
                                 Text(tour.difficulty ?? "").font(.caption.monospaced()).foregroundStyle(.secondary)
@@ -61,6 +62,7 @@ struct TourSheet: View {
                         .foregroundStyle(.primary)
                         .accessibilityLabel("\(tour.summit), \(tour.name), \(v.german)")
                     }
+                }
                 }
                 Section {
                     Text("Die Ampel ist eine Planungshilfe und ersetzt weder das vollständige Lawinenbulletin noch die Beurteilung vor Ort, Ausbildung und Notfallausrüstung (LVS, Schaufel, Sonde).")

@@ -17,15 +17,15 @@ Vor einer Veröffentlichung klären, ob dieser Unterschied für Nutzer genügt.
 
 | Nr | Anforderung | Stand |
 |---|---|---|
-| A1 | Touren der Region Stoos und Fronalpstock auf der swisstopo Winterkarte | umgesetzt |
+| A1 | Touren der Gebiete Stoos und Fronalpstock sowie Mythen auf der swisstopo Winterkarte | umgesetzt (26 Touren) |
 | A2 | Hangneigung ab 30° als Kartenebene ein und ausblendbar | umgesetzt |
-| A3 | SLF Bulletin der Region Stoos (CH-2133) laden und anzeigen | umgesetzt |
-| A4 | Wetter im Tourenfenster (07 bis 14 Uhr): Böen, Neuschnee 72 h, Sicht, Nullgradgrenze | umgesetzt |
+| A3 | SLF Bulletin laden und pro Tour die passende Warnregion verwenden (Stoos, Bisistal, Schächental, Ybrig, Rothenthurm) | umgesetzt |
+| A4 | Wetter im Tourenfenster (07 bis 14 Uhr) pro Gebiet: Böen, Neuschnee 72 h, Sicht, Nullgradgrenze | umgesetzt |
 | A5 | Ampel pro Tour mit Gründen, Abschnitte auf der Karte eingefärbt | umgesetzt |
 | A6 | Navigation mit GPS, Warnung 150 m vor gelben und roten Abschnitten, Erkennung «Route verlassen» | umgesetzt, im Gelände zu testen |
 | A7 | Simulation der Navigation für Tests im Simulator | umgesetzt |
 | A8 | Offline: Karte, Bulletin und Prognose vor der Tour speichern | offen |
-| A9 | Warnregion pro Tour aus SLF Regionsgeometrien statt fest CH-2133 | offen |
+| A9 | Warnregion pro Tour aus SLF Regionsgeometrien | umgesetzt (Mehrheit der Stichproben) |
 | A10 | Navigation im Hintergrund bei gesperrtem Bildschirm | offen |
 | A11 | Eigenes Backend als Zwischenspeicher für Bulletin und Wetter | offen, vor Livegang Pflicht |
 | A12 | Web App (PWA) mit gleichem Funktionsumfang, installierbar über «Zum Home Bildschirm» | umgesetzt |
@@ -60,8 +60,8 @@ Die Neigung wird über drei Stichproben mit dem Median geglättet, damit einzeln
 ## Bekannte Schwächen
 
 * Die Neigung stammt aus dem Höhenmodell entlang der swisstopo Routenlinie. Diese Linie ist schematisch. Wo sie neben Felsstufen verläuft, entstehen Werte über 50° (Chaiserstock, Hagelstock von der Lidernenhütte, Lidernenhütte von Chäppeliberg). Diese Touren erscheinen deshalb auch bei Stufe 1 rot. Abhilfe prüfen: Neigung als Minimum in einem seitlichen Puffer von 20 bis 30 m oder Abgleich mit den swisstopo Hangneigungsklassen.
-* Wetter kommt aus einem einzigen Prognosepunkt (Fronalpstock 1900 m).
-* Alle Touren werden der SLF Region Stoos zugeordnet, auch jene im Riemenstaldner Tal.
+* Wetter kommt aus einem Prognosepunkt pro Gebiet (Fronalpstock 1900 m, Mythen 1700 m).
+* Touren über zwei Warnregionen werden der Region zugeordnet, in der die meisten Stichproben liegen.
 
 ## Entscheide
 

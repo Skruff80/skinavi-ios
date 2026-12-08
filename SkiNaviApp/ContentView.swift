@@ -67,14 +67,15 @@ struct ConditionsHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                let rating = model.bulletin?.maxRating
+                let bulletin = model.bulletin(for: model.selectedTour)
+                let rating = bulletin?.maxRating
                 Text(rating.map { "\($0.level.rawValue)" } ?? "?")
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .frame(width: 46, height: 46)
                     .background(rating?.level.color ?? .gray, in: RoundedRectangle(cornerRadius: 10))
                     .foregroundStyle(.black)
                 VStack(alignment: .leading, spacing: 2) {
-                    if let b = model.bulletin, let r = rating {
+                    if let b = bulletin, let r = rating {
                         Text("Lawinengefahr \(r.level.german)\(r.subdivision.map { ", \($0.german)" } ?? "")")
                             .font(.subheadline.weight(.semibold))
                         Text(coreText(b)).font(.caption).foregroundStyle(.white.opacity(0.8))
@@ -86,7 +87,7 @@ struct ConditionsHeader: View {
                 if model.isLoading { ProgressView().tint(.white) }
             }
             HStack(spacing: 6) {
-                if let w = model.weather {
+                if let w = model.weather(for: model.selectedTour) {
                     stat("\(Int(w.maxGustKmh))", "Böen km/h", w.maxGustKmh >= 70 ? .avoid : w.maxGustKmh >= 45 ? .caution : nil)
                     stat("\(Int(w.newSnow72hCm)) cm", "Neuschnee 72 h", w.newSnow72hCm >= 50 ? .avoid : w.newSnow72hCm >= 20 ? .caution : nil)
                     stat(w.minVisibilityM >= 1000 ? "\(Int(w.minVisibilityM / 1000)) km" : "\(Int(w.minVisibilityM)) m", "Sicht",
@@ -96,7 +97,7 @@ struct ConditionsHeader: View {
                     Text(model.weatherError ?? "Wetter wird geladen …").font(.caption)
                 }
             }
-            if let b = model.bulletin {
+            if let b = model.bulletin(for: model.selectedTour) {
                 Text("SLF Region \(b.regionName), gültig bis \(b.validUntil.formatted(date: .omitted, time: .shortened))")
                     .font(.caption2).foregroundStyle(.white.opacity(0.6))
             }

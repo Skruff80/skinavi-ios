@@ -6,16 +6,27 @@ import SkiNaviCore
 @MainActor
 @Observable
 final class AppModel {
-    /// SLF Warnregion «Stoos».
-    let regionID = "CH-2133"
-    /// Referenzpunkt für die Wetterprognose (Fronalpstock).
-    let weatherPoint = (lat: 46.969, lon: 8.638, elevation: 1900)
+    struct WeatherPoint: Sendable {
+        var lat: Double
+        var lon: Double
+        var elevation: Int
+        var label: String
+    }
+
+    /// Prognosepunkt pro Gebiet.
+    static let weatherPoints: [String: WeatherPoint] = [
+        "Stoos und Fronalpstock": WeatherPoint(lat: 46.969, lon: 8.638, elevation: 1900, label: "Fronalpstock 1900 m"),
+        "Mythen": WeatherPoint(lat: 47.031, lon: 8.687, elevation: 1700, label: "Mythen 1700 m")
+    ]
 
     private(set) var tours: [Tour] = []
+    private(set) var areas: [String] = []
     private(set) var dataSource = ""
-    private(set) var bulletin: AvalancheBulletin?
+    /// Bulletins nach SLF Region.
+    private(set) var bulletins: [String: AvalancheBulletin] = [:]
     private(set) var bulletinError: String?
-    private(set) var weather: WeatherConditions?
+    /// Wetter nach Gebiet.
+    private(set) var weather: [String: WeatherConditions] = [:]
     private(set) var weatherError: String?
     private(set) var isLoading = false
     private(set) var lastRefresh: Date?
@@ -29,8 +40,11 @@ final class AppModel {
 
     var selectedTour: Tour? { tours.first { $0.id == selectedTourID } }
 
+    func bulletin(for tour: Tour?) -> AvalancheBulletin? { tour?.regionID.flatMap { bulletins[$0] } }
+    func weather(for tour: Tour?) -> WeatherConditions? { tour?.area.flatMap { weather[$0] } }
+
     func assessment(for tour: Tour) -> TourAssessment {
-        engine.assess(tour: tour, bulletin: bulletin, weather: weather)
+        engine.assess(tour: tour, bulletin: bulletin(for: tour), weather: weather(for: tour))
     }
 
     /// Heute 07:00 bis 14:00, nach 14 Uhr der nächste Tag.
@@ -49,34 +63,39 @@ final class AppModel {
         isLoading = true
         defer { isLoading = false; lastRefresh = Date() }
         let window = tourWindow
-        async let b = Self.fetchBulletin(regionID: regionID)
-        async let w = Self.fetchWeather(lat: weatherPoint.lat, lon: weatherPoint.lon, elevation: weatherPoint.elevation, window: window)
+        let regions = Set(tours.compactMap(\.regionID))
         do {
-            bulletin = try await b
-            bulletinError = bulletin == nil ? "Region \(regionID) nicht im Bulletin" : nil
+            let all = try await Self.fetchBulletins()
+            bulletins = Dictionary(all.filter { regions.contains($0.regionID) }.map { ($0.regionID, $0) }, uniquingKeysWith: { a, _ in a })
+            bulletinError = bulletins.isEmpty ? "Regionen nicht im Bulletin" : nil
         } catch {
             bulletinError = "Bulletin nicht verfügbar"
         }
-        do {
-            weather = try await w
-            weatherError = nil
-        } catch {
-            weatherError = "Wetter nicht verfügbar"
+        var failed = false
+        for area in areas {
+            guard let p = Self.weatherPoints[area] else { continue }
+            do {
+                weather[area] = try await Self.fetchWeather(lat: p.lat, lon: p.lon, elevation: p.elevation, window: window)
+            } catch {
+                failed = true
+            }
         }
+        weatherError = failed ? "Wetter nicht vollständig verfügbar" : nil
     }
 
     private func loadCatalog() {
-        guard let url = Bundle.main.url(forResource: "tours-stoos", withExtension: "json"),
+        guard let url = Bundle.main.url(forResource: "tours", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let catalog = try? TourCatalog.load(from: data) else { return }
         tours = catalog.tours
+        areas = catalog.meta.areas ?? Array(Set(tours.compactMap(\.area))).sorted()
         dataSource = catalog.meta.source
         selectedTourID = tours.first { $0.summit == "Huser Stock" }?.id ?? tours.first?.id
     }
 
-    nonisolated static func fetchBulletin(regionID: String) async throws -> AvalancheBulletin? {
+    nonisolated static func fetchBulletins() async throws -> [AvalancheBulletin] {
         let (data, _) = try await URLSession.shared.data(from: CAAMLParser.bulletinURL)
-        return try CAAMLParser.bulletin(for: regionID, in: data)
+        return try CAAMLParser.parse(data)
     }
 
     nonisolated static func fetchWeather(lat: Double, lon: Double, elevation: Int, window: DateInterval) async throws -> WeatherConditions {

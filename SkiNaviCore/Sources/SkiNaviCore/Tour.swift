@@ -21,6 +21,11 @@ public struct TourSample: Codable, Sendable, Equatable {
 
 public struct Tour: Codable, Sendable, Identifiable, Equatable {
     public var id: String
+    /// Gebiet, z.B. «Mythen».
+    public var area: String?
+    /// SLF Warnregion, in der der grösste Teil der Tour liegt.
+    public var regionID: String?
+    public var regionName: String?
     public var summit: String
     public var summitAltitude: Int
     public var name: String
@@ -33,9 +38,10 @@ public struct Tour: Codable, Sendable, Identifiable, Equatable {
     /// Linienteile der Route, jeweils als Folge von Stichproben.
     public var parts: [[TourSample]]
 
-    public init(id: String, summit: String, summitAltitude: Int, name: String, difficulty: String? = nil,
+    public init(id: String, area: String? = nil, regionID: String? = nil, regionName: String? = nil,
+                summit: String, summitAltitude: Int, name: String, difficulty: String? = nil,
                 ascentTime: String? = nil, ascent: Int? = nil, descent: Int? = nil, sacUrl: URL? = nil, parts: [[TourSample]]) {
-        self.id = id; self.summit = summit; self.summitAltitude = summitAltitude; self.name = name
+        self.id = id; self.area = area; self.regionID = regionID; self.regionName = regionName; self.summit = summit; self.summitAltitude = summitAltitude; self.name = name
         self.difficulty = difficulty; self.ascentTime = ascentTime; self.ascent = ascent; self.descent = descent
         self.sacUrl = sacUrl; self.parts = parts
     }
@@ -58,6 +64,7 @@ public struct Tour: Codable, Sendable, Identifiable, Equatable {
 public struct TourCatalog: Codable, Sendable {
     public struct Meta: Codable, Sendable {
         public var source: String
+        public var areas: [String]?
     }
 
     public var meta: Meta

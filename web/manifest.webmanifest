@@ -1,7 +1,7 @@
 {
   "name": "SkiNavi Skitouren",
   "short_name": "SkiNavi",
-  "description": "Skitouren Stoos und Fronalpstock mit Lawinenbulletin, Wetter und Navigation",
+  "description": "Skitouren Stoos, Fronalpstock und Mythen mit Lawinenbulletin, Wetter und Navigation",
   "lang": "de-CH",
   "start_url": "./",
   "scope": "./",

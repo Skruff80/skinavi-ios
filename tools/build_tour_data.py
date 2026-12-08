@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
-"""Baut data/tours-stoos.json aus swisstopo Daten (OGD, Quelle: swisstopo).
+"""Baut data/tours.json aus swisstopo und SLF Daten.
 
-1. Skitourenrouten der Ebene ch.swisstopo-karto.skitouren im Gebiet Stoos / Fronalpstock
+1. Skitourenrouten der Ebene ch.swisstopo-karto.skitouren (swisstopo, OGD) in den Gebieten AREAS
 2. Alle ~SAMPLE m eine Stichprobe entlang der Route
 3. Hangneigung und Exposition aus Höhenwerten im Abstand +-D m (Höhendienst api3.geo.admin.ch)
+4. SLF Warnregion pro Tour aus den Regionsumrissen des Bulletins (aws.slf.ch, CC BY 4.0)
 
 Aufruf: python3 tools/build_tour_data.py  (Cache in tools/.cache/heights.json)
 """
 import json, math, os, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-BBOX = (2686000, 1199000, 2697000, 1207000)  # LV95, Stoos, Fronalpstock, Riemenstalden, Muotathal
+# Gebiete: Abfragefenster (LV95) und optionaler Filter (alle Punkte der Tour müssen darin liegen)
+AREAS = [
+    {"name": "Stoos und Fronalpstock", "query": (2686000, 1199000, 2697000, 1207000), "keep": None},
+    {"name": "Mythen", "query": (2691000, 1204500, 2703300, 1218000), "keep": (2691000, 1204500, 2703300, 1218000)},
+]
+REGIONS_URL = "https://aws.slf.ch/api/bulletin/caaml/de/geojson"
 SAMPLE, D = 60.0, 20.0
 API = "https://api3.geo.admin.ch/rest/services"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, ".cache", "heights.json")
-OUT = os.path.join(HERE, "..", "data", "tours-stoos.json")
+OUT = os.path.join(HERE, "..", "data", "tours.json")
 
 def get(url):
     with urllib.request.urlopen(url, timeout=60) as r:
@@ -30,16 +36,50 @@ def lv95_to_wgs84(e, n):
 
 ASPECTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]  # SLF / CAAML Codes
 
+def load_regions():
+    """SLF Warnregionen als {regionID: {name, polys}} (WGS84)."""
+    regions = {}
+    for ft in get(REGIONS_URL)["features"]:
+        g = ft["geometry"]
+        polys = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+        for r in ft["properties"]["regions"]:
+            regions.setdefault(r["regionID"], {"name": r["name"], "polys": []})["polys"].extend(polys)
+    return regions
+
+def region_at(regions, lon, lat):
+    def inside(poly):
+        c = False
+        for ring in poly:
+            for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+                if (y1 > lat) != (y2 > lat) and lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
+                    c = not c
+        return c
+    for rid, r in regions.items():
+        if any(inside(p) for p in r["polys"]):
+            return rid
+    return None
+
 def main():
-    e0, n0, e1, n1 = BBOX
-    q = (f"{API}/api/MapServer/identify?geometryType=esriGeometryEnvelope&geometry={e0},{n0},{e1},{n1}"
-         f"&imageDisplay=1000,1000,96&mapExtent={e0},{n0},{e1},{n1}&tolerance=0"
-         f"&layers=all:ch.swisstopo-karto.skitouren&sr=2056&geometryFormat=geojson&returnGeometry=true&lang=de")
-    feats = [f for f in get(q)["results"] if f["properties"].get("target_name")]
+    feats, seen = [], set()
+    for area in AREAS:
+        e0, n0, e1, n1 = area["query"]
+        q = (f"{API}/api/MapServer/identify?geometryType=esriGeometryEnvelope&geometry={e0},{n0},{e1},{n1}"
+             f"&imageDisplay=1000,1000,96&mapExtent={e0},{n0},{e1},{n1}&tolerance=0"
+             f"&layers=all:ch.swisstopo-karto.skitouren&sr=2056&geometryFormat=geojson&returnGeometry=true&lang=de")
+        keep = area["keep"]
+        for f in get(q)["results"]:
+            if not f["properties"].get("target_name") or f["id"] in seen:
+                continue
+            g = f["geometry"]
+            lines = g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]]
+            if keep is None or all(keep[0] <= c[0] <= keep[2] and keep[1] <= c[1] <= keep[3] for l in lines for c in l):
+                seen.add(f["id"])
+                feats.append((area["name"], f))
     print(len(feats), "benannte Touren", file=sys.stderr)
+    regions = load_regions()
 
     tours = []
-    for f in feats:
+    for area, f in feats:
         g = f["geometry"]
         lines = g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]]
         parts = []
@@ -54,10 +94,10 @@ def main():
                 acc = (acc + seg) % SAMPLE if pts else 0.0
             pts.append(tuple(line[-1][:2]))
             parts.append([(round(x, 1), round(y, 1)) for x, y in pts])
-        tours.append((f, parts))
+        tours.append((area, f, parts))
 
     need = set()
-    for _, parts in tours:
+    for _, _, parts in tours:
         for part in parts:
             for x, y in part:
                 for dx, dy in ((0, 0), (D, 0), (-D, 0), (0, D), (0, -D)):
@@ -78,7 +118,7 @@ def main():
     H = lambda x, y: cache[f"{round(x, 1)},{round(y, 1)}"]
 
     out = []
-    for f, parts in tours:
+    for area, f, parts in tours:
         p = f["properties"]
         samples = []
         for part in parts:
@@ -93,16 +133,25 @@ def main():
                 seg.append({"lon": lon, "lat": lat, "e": x, "n": y, "h": round(H(x, y)), "slope": round(slope, 1),
                             "aspect": ASPECTS[int((az + 22.5) // 45) % 8] if slope >= 5 else None})
             samples.append(seg)
+        votes = {}
+        for seg in samples:
+            for smp in seg:
+                rid = region_at(regions, smp["lon"], smp["lat"])
+                if rid:
+                    votes[rid] = votes.get(rid, 0) + 1
+        region = max(votes, key=votes.get) if votes else None
         out.append({
-            "id": f["id"].strip("{}"), "summit": p["target_name"], "summitAltitude": p["target_altitude"],
+            "id": f["id"].strip("{}"), "area": area, "regionID": region, "regionName": regions.get(region, {}).get("name"),
+            "summit": p["target_name"], "summitAltitude": p["target_altitude"],
             "name": p.get("name_de") or p.get("name"), "difficulty": p.get("difficulty_de"),
             "ascentTime": p.get("ascent_time_label"), "ascent": int(p["ascent_altitude"]) if p.get("ascent_altitude") else None,
             "descent": int(p["descent_altitude"]) if p.get("descent_altitude") else None,
             "sacUrl": p.get("url_sac_de"), "parts": samples,
         })
-    out.sort(key=lambda t: (t["summit"], t["name"]))
-    meta = {"source": "Skitourenrouten und Höhenmodell: ©swisstopo (OGD); Tourenbeschreibung: SAC Tourenportal",
-            "sampleSpacingM": SAMPLE, "slopeBaselineM": 2 * D, "bboxLV95": BBOX}
+    out.sort(key=lambda t: (t["area"], t["summit"], t["name"]))
+    meta = {"source": "Skitourenrouten und Höhenmodell: ©swisstopo (OGD); Warnregionen: SLF (CC BY 4.0); Tourenbeschreibung: SAC Tourenportal",
+            "areas": [a["name"] for a in AREAS],
+            "sampleSpacingM": SAMPLE, "slopeBaselineM": 2 * D}
     json.dump({"meta": meta, "tours": out}, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
     print("geschrieben:", OUT, file=sys.stderr)
 

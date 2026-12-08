@@ -19,7 +19,7 @@ targets:
     platform: iOS
     sources:
       - path: SkiNaviApp
-      - path: data/tours-stoos.json
+      - path: data/tours.json
         buildPhase: resources
     dependencies:
       - package: SkiNaviCore

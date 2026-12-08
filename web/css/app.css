@@ -115,3 +115,5 @@ a{color:var(--accent)}
 .me{width:20px;height:20px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 0 0 6px rgba(11,99,206,.25)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (min-width:760px){.sheet{left:12px;right:auto;width:400px;bottom:12px;border-radius:18px}.sheet.peek{height:min(320px,45%)}}
+.sect{font-size:17px;margin:10px 2px 0}.sect span{font-weight:500;color:var(--mute);font-size:14px}
+details.problem summary{cursor:pointer;min-height:32px}

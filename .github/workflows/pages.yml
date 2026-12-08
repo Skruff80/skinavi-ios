@@ -35,7 +35,7 @@ jobs:
       - name: Daten in die Web App kopieren
         run: |
           mkdir -p web/data
-          cp data/tours-stoos.json web/data/
+          cp data/tours.json web/data/
           rm -rf web/test
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
