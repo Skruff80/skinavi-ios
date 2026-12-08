@@ -31,12 +31,12 @@ Vor einer Veröffentlichung klären, ob dieser Unterschied für Nutzer genügt.
 | A12 | Web App (PWA) mit gleichem Funktionsumfang, installierbar über «Zum Home Bildschirm» | umgesetzt |
 | A13 | Web App offline: App, Tourendaten und angeschaute Kartenkacheln gespeichert, letztes Bulletin und Wetter als Rückfall | umgesetzt |
 | A14 | Neigung an Kanten korrigieren: seitliche Messung 25 m links und rechts | umgesetzt (Daten) |
-| A15 | Notfall: Koordinaten WGS84 und LV95, Anruf Rega 1414 und 112, Position teilen | umgesetzt (Web) |
-| A16 | Höhenprofil der Tour mit Ampelfarben | umgesetzt (Web) |
-| A17 | Bewertung für heute oder morgen, Startzeit Empfehlung gegen Nassschnee | umgesetzt (Web), Startzeit auch iOS |
-| A18 | Offline Paket pro Gebiet: Winterkarte und Hangneigung Zoom 11 bis 15 | umgesetzt (Web) |
-| A19 | Tourenbuch: Track, Beobachtungen, Notizen, GPX Export, nur lokal gespeichert | umgesetzt (Web) |
-| A20 | Funktionen A15, A16, A18, A19 und Tagwahl in der nativen App | offen |
+| A15 | Notfall: Koordinaten WGS84 und LV95, Anruf Rega 1414 und 112, Position teilen | umgesetzt (Web und iOS) |
+| A16 | Höhenprofil der Tour mit Ampelfarben | umgesetzt (Web und iOS) |
+| A17 | Bewertung für heute oder morgen, Startzeit Empfehlung gegen Nassschnee | umgesetzt (Web und iOS) |
+| A18 | Offline Paket pro Gebiet: Winterkarte und Hangneigung Zoom 11 bis 15 | umgesetzt (Web und iOS, iOS speichert jede angezeigte Kachel) |
+| A19 | Tourenbuch: Track, Beobachtungen, Notizen, GPX Export, nur lokal gespeichert | umgesetzt (Web und iOS) |
+| A20 | Funktionen A15 bis A19 in der nativen App | umgesetzt, Test auf dem Gerät offen |
 
 ## Bewertungsmodell
 
