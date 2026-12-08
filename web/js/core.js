@@ -217,7 +217,7 @@ export function assess(tour, bulletin, weather, now = new Date(), cautionMargin 
     part.forEach((s, i) => {
       const slope = sm[i];
       let verdict = GOOD, limit = 40, inCore = false, level = null, ratingLevel = null;
-      let uncertain = false, extreme = false;
+      let uncertain = false, extreme = false, wet = false;
       if (bulletin) {
         const r = ratingAt(bulletin, s.h);
         ratingLevel = r.level;
@@ -237,9 +237,9 @@ export function assess(tour, bulletin, weather, now = new Date(), cautionMargin 
       } else if (slope > limit - cautionMargin) verdict = CAUTION;
       if (weather) {
         if (weather.snow72 >= 30 && slope >= 30) verdict = AVOID;
-        if (verdict === GOOD && s.aspect && SUNNY.has(s.aspect) && slope >= 28 && weather.freezing > s.h) verdict = CAUTION;
+        if (verdict === GOOD && s.aspect && SUNNY.has(s.aspect) && slope >= 28 && weather.freezing > s.h) { verdict = CAUTION; wet = true; }
       }
-      samples.push({ index: offset + i, verdict, slope, limit, inCore, level, uncertain, extreme, nearSummit: s.h >= tour.summitAltitude - 100 });
+      samples.push({ index: offset + i, verdict, slope, limit, inCore, level, uncertain, extreme, wet, nearSummit: s.h >= tour.summitAltitude - 100 });
     });
     offset += part.length;
   }
@@ -298,6 +298,9 @@ export function stretches(samples, tour) {
       const summit = g.some((s) => s.nearSummit) ? ' Gipfelaufschwung, eventuell Skidepot.' : '';
       if (verdict === CAUTION && g.some((s) => s.uncertain)) {
         return { verdict, text: `Unsichere Stelle ${range}: berechnet bis ${Math.round(steep.slope)}° ${asp}, für ${tour.difficulty} unüblich steil. Stelle auf der Karte prüfen.${summit}` };
+      }
+      if (verdict === CAUTION && g.every((s) => s.wet)) {
+        return { verdict, text: `Nassschnee möglich ${range}: ${Math.round(steep.slope)}° ${asp}, besonnt und unter der Nullgradgrenze. Früh begehen.` };
       }
       if (verdict === CAUTION && g.some((s) => s.extreme)) {
         return { verdict, text: `Extremes Steilgelände ${range}: bis ${Math.round(steep.slope)}° ${asp}. Bei Stufe 1 einzeln begehen, Absturzgefahr beachten.${summit}` };

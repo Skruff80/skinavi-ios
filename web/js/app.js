@@ -1,10 +1,11 @@
 import * as C from './core.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 // Wetterpunkt pro Gebiet (Punktprognose Open Meteo)
 const AREA_WX = {
   'Stoos und Fronalpstock': { lat: 46.969, lon: 8.638, elevation: 1900, label: 'Fronalpstock 1900 m' },
   Mythen: { lat: 47.031, lon: 8.687, elevation: 1700, label: 'Mythen 1700 m' },
+  Muotathal: { lat: 46.93, lon: 8.824, elevation: 1800, label: 'Bisistal 1800 m' },
 };
 const TILES = {
   winter: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe-winter/default/current/3857/{z}/{x}/{y}.jpeg',

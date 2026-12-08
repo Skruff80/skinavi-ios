@@ -16,7 +16,8 @@ final class AppModel {
     /// Prognosepunkt pro Gebiet.
     static let weatherPoints: [String: WeatherPoint] = [
         "Stoos und Fronalpstock": WeatherPoint(lat: 46.969, lon: 8.638, elevation: 1900, label: "Fronalpstock 1900 m"),
-        "Mythen": WeatherPoint(lat: 47.031, lon: 8.687, elevation: 1700, label: "Mythen 1700 m")
+        "Mythen": WeatherPoint(lat: 47.031, lon: 8.687, elevation: 1700, label: "Mythen 1700 m"),
+        "Muotathal": WeatherPoint(lat: 46.93, lon: 8.824, elevation: 1800, label: "Bisistal 1800 m")
     ]
 
     private(set) var tours: [Tour] = []

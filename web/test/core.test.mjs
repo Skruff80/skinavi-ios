@@ -76,6 +76,7 @@ test('warmer Südhang ist gelb', () => {
   const a = C.assess(tour([30, 31, 30], 'S'), bulletin(1), { gust: 10, snow72: 0, visibility: 30000, freezing: 3200 }, now);
   assert.equal(a.verdict, C.CAUTION);
   assert.ok(a.reasons.some((r) => r.text.includes('Nullgradgrenze')));
+  assert.ok(a.reasons.some((r) => r.text.startsWith('Nassschnee möglich')));
 });
 
 test('abgelaufenes Bulletin warnt', () => {
@@ -117,7 +118,7 @@ test('Position auf der Route und Warnung voraus', () => {
 test('Tourendaten: jede Tour hat Gebiet und SLF Region', () => {
   const cat = JSON.parse(readFileSync(new URL('../../data/tours.json', import.meta.url)));
   assert.ok(cat.tours.length >= 26);
-  assert.deepEqual(cat.meta.areas, ['Stoos und Fronalpstock', 'Mythen']);
+  assert.deepEqual(cat.meta.areas, ['Stoos und Fronalpstock', 'Mythen', 'Muotathal']);
   for (const t of cat.tours) {
     assert.ok(cat.meta.areas.includes(t.area), t.summit);
     assert.match(t.regionID, /^CH-\d{4}$/, t.summit);

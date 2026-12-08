@@ -103,6 +103,7 @@ final class AssessmentEngineTests: XCTestCase {
         let a = engine.assess(tour: tour(slopes: [30, 31, 30], aspect: .s), bulletin: bulletin(.low), weather: warm, at: now)
         XCTAssertEqual(a.verdict, .caution)
         XCTAssertTrue(a.reasons.contains { $0.text.contains("Nullgradgrenze") })
+        XCTAssertTrue(a.reasons.contains { $0.text.hasPrefix("Nassschnee möglich") })
     }
 
     func testExpiredBulletinWarns() {

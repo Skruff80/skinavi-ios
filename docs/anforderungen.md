@@ -17,7 +17,7 @@ Vor einer Veröffentlichung klären, ob dieser Unterschied für Nutzer genügt.
 
 | Nr | Anforderung | Stand |
 |---|---|---|
-| A1 | Touren der Gebiete Stoos und Fronalpstock sowie Mythen auf der swisstopo Winterkarte | umgesetzt (26 Touren) |
+| A1 | Touren der Gebiete Stoos und Fronalpstock, Mythen und Muotathal auf der swisstopo Winterkarte | umgesetzt (53 Touren; Muotathal: Touren mit Start oder Ziel in Muotathal, Bisistal, Glattalp oder Fruttli) |
 | A2 | Hangneigung ab 30° als Kartenebene ein und ausblendbar | umgesetzt |
 | A3 | SLF Bulletin laden und pro Tour die passende Warnregion verwenden (Stoos, Bisistal, Schächental, Ybrig, Rothenthurm) | umgesetzt |
 | A4 | Wetter im Tourenfenster (07 bis 14 Uhr) pro Gebiet: Böen, Neuschnee 72 h, Sicht, Nullgradgrenze | umgesetzt |
@@ -82,7 +82,7 @@ Tagwahl: Für «morgen» prüft die Bewertung die Gültigkeit des Bulletins zum 
 ## Bekannte Schwächen
 
 * Die Neigung stammt aus dem Höhenmodell entlang der schematischen swisstopo Routenlinie. Die seitliche Messung korrigiert 93 von 2436 Stichproben. Bei Chaiserstock, Hagelstock von der Lidernenhütte und Lidernenhütte von Chäppeliberg bleiben Stellen über 50°, weil das Gelände dort auch 25 m neben der Linie so steil ist. Das sind vermutlich echte Steilstufen oder Gipfelaufschwünge. Seit der Plausibilitätsprüfung erscheinen diese Stellen gelb mit Prüfhinweis statt rot.
-* Wetter kommt aus einem Prognosepunkt pro Gebiet (Fronalpstock 1900 m, Mythen 1700 m).
+* Wetter kommt aus einem Prognosepunkt pro Gebiet (Fronalpstock 1900 m, Mythen 1700 m, Bisistal 1800 m).
 * Touren über zwei Warnregionen werden der Region zugeordnet, in der die meisten Stichproben liegen.
 
 ## Entscheide

@@ -12,13 +12,16 @@
 
 Aufruf: python3 tools/build_tour_data.py  (Cache in tools/.cache/heights.json)
 """
-import json, math, os, sys, urllib.request
+import json, math, os, re, sys, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 # Gebiete: Abfragefenster (LV95) und optionaler Filter (alle Punkte der Tour müssen darin liegen)
 AREAS = [
     {"name": "Stoos und Fronalpstock", "query": (2686000, 1199000, 2697000, 1207000), "keep": None},
     {"name": "Mythen", "query": (2691000, 1204500, 2703300, 1218000), "keep": (2691000, 1204500, 2703300, 1218000)},
+    # Muotathal: nur Touren, die in Muotathal, im Bisistal, auf der Glattalp oder bei Fruttli beginnen oder enden
+    {"name": "Muotathal", "query": (2696000, 1192000, 2716000, 1207000), "keep": None,
+     "match": r"Muotat|Bisistal|Schwarzenbach|Glattalp|Fruttli"},
 ]
 REGIONS_URL = "https://aws.slf.ch/api/bulletin/caaml/de/geojson"
 SAMPLE, D = 60.0, 20.0
@@ -46,13 +49,21 @@ def fetch_heights(cache, points):
     print(len(points), "Höhenpunkte,", len(todo), "neu", file=sys.stderr)
 
     def h(p):
-        return p, float(get(f"{API}/height?easting={p[0]}&northing={p[1]}&sr=2056")["height"])
+        # Bei Verbindungsfehlern bis zu fünf Versuche mit Pause
+        for attempt in range(5):
+            try:
+                return p, float(get(f"{API}/height?easting={p[0]}&northing={p[1]}&sr=2056")["height"])
+            except Exception:
+                if attempt == 4:
+                    raise
+                time.sleep(2 * (attempt + 1))
+    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
     with ThreadPoolExecutor(6) as ex:
         for i, (p, v) in enumerate(ex.map(h, todo)):
             cache[f"{p[0]},{p[1]}"] = v
             if i % 1000 == 0:
                 print(" ", i, file=sys.stderr)
-    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+                json.dump(cache, open(CACHE, "w"))  # Zwischenstand sichern
     json.dump(cache, open(CACHE, "w"))
 
 
@@ -92,6 +103,8 @@ def main():
                 continue
             g = f["geometry"]
             lines = g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]]
+            if area.get("match") and not re.search(area["match"], f["properties"].get("name_de") or ""):
+                continue
             if keep is None or all(keep[0] <= c[0] <= keep[2] and keep[1] <= c[1] <= keep[3] for l in lines for c in l):
                 seen.add(f["id"])
                 feats.append((area["name"], f))

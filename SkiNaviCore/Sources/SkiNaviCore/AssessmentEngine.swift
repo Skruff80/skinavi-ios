@@ -29,6 +29,8 @@ public struct SampleAssessment: Sendable, Equatable {
     public var uncertain: Bool = false
     /// Stufe 1 und über der Grenze: extremes Steilgelände, gelb.
     public var extreme: Bool = false
+    /// Gelb wegen Nassschnee (besonnt, ab 28°, unter der Nullgradgrenze).
+    public var wet: Bool = false
     /// In den obersten 100 Höhenmetern unter dem Gipfel.
     public var nearSummit: Bool = false
 }
@@ -99,7 +101,7 @@ public struct AssessmentEngine: Sendable {
                 var inCore = false
                 var level: DangerLevel?
                 var ratingLevel: DangerLevel?
-                var uncertain = false, extreme = false
+                var uncertain = false, extreme = false, wet = false
                 if let bulletin {
                     let rating = bulletin.rating(at: s.h)
                     ratingLevel = rating.level
@@ -127,11 +129,14 @@ public struct AssessmentEngine: Sendable {
                 if let weather {
                     if weather.newSnow72hCm >= 30 && slope >= 30 { verdict = .avoid }
                     if verdict == .good, let a = s.aspect, a.isSunExposed, slope >= 28,
-                       weather.maxFreezingLevelM > Double(s.h) { verdict = .caution }
+                       weather.maxFreezingLevelM > Double(s.h) {
+                        verdict = .caution
+                        wet = true
+                    }
                 }
                 samples.append(SampleAssessment(index: offset + i, verdict: verdict, slope: slope,
                                                 limit: limit, inCoreZone: inCore, level: level,
-                                                uncertain: uncertain, extreme: extreme,
+                                                uncertain: uncertain, extreme: extreme, wet: wet,
                                                 nearSummit: s.h >= tour.summitAltitude - 100))
             }
             offset += part.count
@@ -218,6 +223,9 @@ public struct AssessmentEngine: Sendable {
                 let deg = Int(steepest.slope.rounded())
                 if verdict == .caution && g.contains(where: { $0.uncertain }) {
                     return Reason(verdict: verdict, text: "Unsichere Stelle \(range): berechnet bis \(deg)° \(aspect), für \(tour.difficulty ?? "diese Schwierigkeit") unüblich steil. Stelle auf der Karte prüfen.\(summit)")
+                }
+                if verdict == .caution && g.allSatisfy({ $0.wet }) {
+                    return Reason(verdict: verdict, text: "Nassschnee möglich \(range): \(deg)° \(aspect), besonnt und unter der Nullgradgrenze. Früh begehen.")
                 }
                 if verdict == .caution && g.contains(where: { $0.extreme }) {
                     return Reason(verdict: verdict, text: "Extremes Steilgelände \(range): bis \(deg)° \(aspect). Bei Stufe 1 einzeln begehen, Absturzgefahr beachten.\(summit)")

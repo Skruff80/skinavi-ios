@@ -1,6 +1,6 @@
 # SkiNavi
 
-Web App und iOS App für Skitourengänger in den Gebieten Stoos und Fronalpstock sowie Mythen. Sie zeigt echte Skitourenrouten auf der swisstopo Winterkarte, bewertet jede Tour mit einer Ampel anhand von SLF Lawinenbulletin, Wetterprognose und Hangneigung und warnt während der Tour per Sprachansage vor kritischen Hängen.
+Web App und iOS App für Skitourengänger in den Gebieten Stoos und Fronalpstock, Mythen und Muotathal. Sie zeigt echte Skitourenrouten auf der swisstopo Winterkarte, bewertet jede Tour mit einer Ampel anhand von SLF Lawinenbulletin, Wetterprognose und Hangneigung und warnt während der Tour per Sprachansage vor kritischen Hängen.
 
 > **Privates Projekt von skruff80.** Hinter der App steht kein kommerzieller Gedanke. Ich, skruff80, habe keinerlei Rechte an den Datenquellen dieser App. Alle Rechte an Karten, Geländedaten, Skitourenrouten, Lawinenbulletin, Wetterdaten und Tourenbeschreibungen liegen bei den jeweiligen Anbietern (swisstopo, SLF, Open Meteo, SAC). Die Daten werden gemäss deren Nutzungsbedingungen mit Quellenangabe verwendet.
 
@@ -13,7 +13,7 @@ Web App und iOS App für Skitourengänger in den Gebieten Stoos und Fronalpstock
 | `web/` | Web App (PWA) für das iPhone ohne Mac: Karte, Bulletin, Touren, Tourenbuch, Notfall, Höhenprofil, Startzeit Empfehlung, Tagwahl, Offline Paket. Gleiche Bewertungslogik in `web/js/core.js`, Tests in `web/test/`. Wird über GitHub Pages veröffentlicht. |
 | `SkiNaviCore/` | Swift Paket ohne UI: Datenmodelle, SLF CAAML Parser, Open Meteo, Bewertungslogik, Routenfortschritt. Mit Tests. |
 | `SkiNaviApp/` | SwiftUI App: Karte (MapKit mit swisstopo Kacheln), Tourenliste, Ampel, Navigation mit GPS oder Simulation. |
-| `data/tours.json` | 26 Skitouren (Stoos und Fronalpstock, Mythen) mit SLF Warnregion und Stichproben alle 60 m: Höhe, Hangneigung, Exposition. |
+| `data/tours.json` | 53 Skitouren (Stoos und Fronalpstock, Mythen, Muotathal) mit SLF Warnregion und Stichproben alle 60 m: Höhe, Hangneigung, Exposition. |
 | `tools/build_tour_data.py` | Erzeugt `data/tours.json` aus swisstopo und SLF Daten. Gebiete in `AREAS` ergänzen. |
 | `prototype/` | Klickbarer Web Prototyp (fiktives Gebiet) als Referenz für Abläufe und Design. |
 | `docs/` | Anforderungen, Bewertungsmodell und offene Punkte. |
