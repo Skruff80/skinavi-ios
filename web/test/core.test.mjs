@@ -189,3 +189,21 @@ test('plausibel steil bei Stufe 2 in der Kernzone bleibt rot', () => {
   const t = { ...tour([20, 38, 38, 38, 20], 'N', 2300), difficulty: 'ZS' };
   assert.equal(C.assess(t, bulletin(2), calm, now).verdict, C.AVOID);
 });
+
+test('Neu laden nach 30 Minuten und nach Ausgabezeiten', () => {
+  const at = (d, h, m = 0) => new Date(2026, 11, d, h, m);
+  assert.equal(C.needsRefresh(null, at(8, 10)), true);
+  assert.equal(C.needsRefresh(at(8, 10), at(8, 10, 20)), false);
+  assert.equal(C.needsRefresh(at(8, 10), at(8, 10, 45)), true);
+  assert.equal(C.needsRefresh(at(8, 16, 50), at(8, 17, 5)), true, 'neues Bulletin um 17 Uhr');
+  assert.equal(C.needsRefresh(at(8, 17, 2), at(8, 17, 20)), false);
+  assert.equal(C.latestIssue(at(9, 7)).getTime(), at(8, 17).getTime());
+  assert.equal(C.latestIssue(at(9, 9)).getTime(), at(9, 8).getTime());
+});
+
+test('Hinweis zur Aktualität', () => {
+  const b = { validUntil: new Date(2026, 11, 9, 17) };
+  assert.equal(C.staleness(b, new Date(2026, 11, 9, 10), new Date(2026, 11, 9, 10, 10)), null);
+  assert.match(C.staleness(b, new Date(2026, 11, 9, 10), new Date(2026, 11, 9, 18)), /abgelaufen/);
+  assert.match(C.staleness(null, new Date(2026, 11, 9, 6), new Date(2026, 11, 9, 10)), /vor 4 Stunden/);
+});

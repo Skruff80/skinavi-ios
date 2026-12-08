@@ -38,8 +38,53 @@ final class AppModel {
 
     private let engine = AssessmentEngine()
 
+    /// Zeitpunkt, zu dem das angezeigte Bulletin geladen wurde (auch aus dem Gerätespeicher).
+    private(set) var bulletinTime: Date?
+    /// Letzter Ladeversuch, Grundlage für das automatische Neuladen.
+    @ObservationIgnored private(set) var lastAttempt: Date?
+
     init() {
         loadCatalog()
+        loadCached()
+    }
+
+    /// Hinweis, wenn das Bulletin abgelaufen oder der Stand älter als drei Stunden ist.
+    var staleNote: String? {
+        RefreshPolicy.staleness(bulletin: bulletin(for: selectedTour), dataTime: bulletinTime)
+    }
+
+    /// Neu laden, wenn der Stand veraltet ist (30 Minuten oder neue Bulletin Ausgabe um 08 und 17 Uhr).
+    func refreshIfNeeded() async {
+        if RefreshPolicy.needsRefresh(lastLoad: lastAttempt) { await refresh() }
+    }
+
+    // MARK: Gerätespeicher für Bulletin und Wetter
+
+    private static var cacheDir: URL {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("conditions", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static func cacheFile(_ name: String) -> URL {
+        cacheDir.appendingPathComponent(name.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "." })
+    }
+
+    private func applyBulletins(_ data: Data) throws {
+        let regions = Set(tours.compactMap(\.regionID))
+        let all = try CAAMLParser.parse(data)
+        bulletins = Dictionary(all.filter { regions.contains($0.regionID) }.map { ($0.regionID, $0) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    private func loadCached() {
+        if let data = try? Data(contentsOf: Self.cacheFile("bulletin.json")), (try? applyBulletins(data)) != nil {
+            bulletinTime = UserDefaults.standard.object(forKey: "bulletinTime") as? Date
+            bulletinError = "gespeicherter Stand"
+        }
+        for area in areas {
+            if let data = try? Data(contentsOf: Self.cacheFile("weather-\(area).json")) { weatherData[area] = data }
+        }
+        computeWeather()
     }
 
     var selectedTour: Tour? { tours.first { $0.id == selectedTourID } }
@@ -72,27 +117,34 @@ final class AppModel {
     }
 
     func refresh() async {
+        guard !isLoading else { return }
         isLoading = true
+        lastAttempt = Date()
         defer { isLoading = false; lastRefresh = Date() }
-        let regions = Set(tours.compactMap(\.regionID))
         do {
-            let all = try await Self.fetchBulletins()
-            bulletins = Dictionary(all.filter { regions.contains($0.regionID) }.map { ($0.regionID, $0) }, uniquingKeysWith: { a, _ in a })
+            let data = try await Self.fetchBulletinData()
+            try applyBulletins(data)
+            try? data.write(to: Self.cacheFile("bulletin.json"), options: .atomic)
+            bulletinTime = Date()
+            UserDefaults.standard.set(bulletinTime, forKey: "bulletinTime")
             bulletinError = bulletins.isEmpty ? "Regionen nicht im Bulletin" : nil
         } catch {
-            bulletinError = "Bulletin nicht verfügbar"
+            // ohne Netz: gespeicherter Stand bleibt sichtbar
+            bulletinError = bulletins.isEmpty ? "Bulletin nicht verfügbar" : "offline, gespeicherter Stand"
         }
         var failed = false
         for area in areas {
             guard let p = Self.weatherPoints[area] else { continue }
             do {
-                weatherData[area] = try await Self.fetchWeatherData(lat: p.lat, lon: p.lon, elevation: p.elevation)
+                let data = try await Self.fetchWeatherData(lat: p.lat, lon: p.lon, elevation: p.elevation)
+                weatherData[area] = data
+                try? data.write(to: Self.cacheFile("weather-\(area).json"), options: .atomic)
             } catch {
                 failed = true
             }
         }
         computeWeather()
-        weatherError = failed ? "Wetter nicht vollständig verfügbar" : nil
+        weatherError = failed ? (weather.isEmpty ? "Wetter nicht verfügbar" : "Wetter teilweise offline, gespeicherter Stand") : nil
     }
 
     private func loadCatalog() {
@@ -105,9 +157,11 @@ final class AppModel {
         selectedTourID = tours.first { $0.summit == "Huser Stock" }?.id ?? tours.first?.id
     }
 
-    nonisolated static func fetchBulletins() async throws -> [AvalancheBulletin] {
-        let (data, _) = try await URLSession.shared.data(from: CAAMLParser.bulletinURL)
-        return try CAAMLParser.parse(data)
+    nonisolated static func fetchBulletinData() async throws -> Data {
+        var request = URLRequest(url: CAAMLParser.bulletinURL)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, _) = try await URLSession.shared.data(for: request)
+        return data
     }
 
     nonisolated static func fetchWeatherData(lat: Double, lon: Double, elevation: Int) async throws -> Data {

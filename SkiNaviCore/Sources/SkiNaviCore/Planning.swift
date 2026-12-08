@@ -128,3 +128,40 @@ public enum GPX {
             .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
     }
 }
+
+/// Wann Bulletin und Wetter neu geladen werden. Gleiche Regel wie `needsRefresh` in web/js/core.js.
+public enum RefreshPolicy {
+    /// Ausgabezeiten des SLF Bulletins (Ortszeit): 08 Uhr (Aktualisierung) und 17 Uhr (Hauptausgabe).
+    public static let issueHours = [8, 17]
+    public static let refreshAfter: TimeInterval = 30 * 60
+
+    /// Letzte Ausgabezeit vor `now`.
+    public static func latestIssue(now: Date, timeZone: TimeZone = TourWindow.zurich) -> Date {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        var best = Date.distantPast
+        for dayBack in [0, 1] {
+            guard let day = cal.date(byAdding: .day, value: -dayBack, to: cal.startOfDay(for: now)) else { continue }
+            for h in issueHours {
+                if let d = cal.date(bySettingHour: h, minute: 0, second: 0, of: day), d <= now, d > best { best = d }
+            }
+        }
+        return best
+    }
+
+    /// Neu laden, wenn noch nie geladen, älter als 30 Minuten oder seitdem eine Ausgabezeit verstrichen ist.
+    public static func needsRefresh(lastLoad: Date?, now: Date = Date(), timeZone: TimeZone = TourWindow.zurich) -> Bool {
+        guard let lastLoad else { return true }
+        if now.timeIntervalSince(lastLoad) > refreshAfter { return true }
+        return lastLoad < latestIssue(now: now, timeZone: timeZone)
+    }
+
+    /// Hinweis zur Aktualität für die Kopfzeile, nil wenn alles aktuell ist.
+    public static func staleness(bulletin: AvalancheBulletin?, dataTime: Date?, now: Date = Date()) -> String? {
+        if let bulletin, now > bulletin.validUntil { return "Bulletin abgelaufen, bitte aktualisieren" }
+        if let dataTime, now.timeIntervalSince(dataTime) > 3 * 3600 {
+            return "Stand vor \(Int(now.timeIntervalSince(dataTime) / 3600)) Stunden, bitte aktualisieren"
+        }
+        return nil
+    }
+}

@@ -1,6 +1,6 @@
 import * as C from './core.js';
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 // Wetterpunkt pro Gebiet (Punktprognose Open Meteo)
 const AREA_WX = {
   'Stoos und Fronalpstock': { lat: 46.969, lon: 8.638, elevation: 1900, label: 'Fronalpstock 1900 m' },
@@ -77,6 +77,10 @@ function computeWeather() {
 }
 
 async function loadConditions() {
+  // erst laden, wenn die Touren da sind (sonst ist unklar, welche Regionen gebraucht werden)
+  if (st.loading || !st.tours.length) return;
+  st.loading = true;
+  st.lastAttempt = new Date();
   const regions = [...new Set(st.tours.map((t) => t.regionID).filter(Boolean))];
   await Promise.all([
     (async () => {
@@ -110,6 +114,13 @@ async function loadConditions() {
   computeWeather();
   recompute();
   renderAll();
+  st.loading = false;
+}
+
+/** Neu laden, wenn der Stand veraltet ist (30 Minuten oder neue Bulletin Ausgabe um 08 und 17 Uhr). */
+function refreshIfNeeded() {
+  if (document.visibilityState !== 'visible') return;
+  if (C.needsRefresh(st.lastAttempt)) loadConditions();
 }
 
 function recompute() {
@@ -274,8 +285,11 @@ function renderChip() {
   const b = selBulletin();
   const r = b && C.maxRating(b);
   const w = selWeather();
+  const stale = C.staleness(b, st.bulletinAt);
+  $('chipBulletin').classList.toggle('stale', !!stale);
   $('chipBulletin').innerHTML = `${levelIcon(r?.level)}<span><b>${r ? `Gefahr ${C.LEVEL_DE[r.level]}` : esc(st.bulletinErr || 'Bulletin wird geladen …')}</b>
-    <small>${b ? `Region ${esc(b.regionName)}` : ''}${w ? ` · Böen ${Math.round(w.gust)} km/h · 0° ${Math.round(w.freezing)} m` : ''}</small></span>`;
+    <small>${b ? `Region ${esc(b.regionName)}` : ''}${w ? ` · Böen ${Math.round(w.gust)} km/h · 0° ${Math.round(w.freezing)} m` : ''}</small>
+    ${stale ? `<small class="stalenote">${esc(stale)}</small>` : ''}</span>`;
 }
 
 function stat(v, l) { return `<div><b>${v}</b><span>${l}</span></div>`; }
@@ -451,7 +465,14 @@ function bind() {
   $('navSOS').addEventListener('click', () => showSOS());
   $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal(); });
   $('logBody').addEventListener('click', onLogClick);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.nav) requestWakeLock(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (st.nav) requestWakeLock();
+    refreshIfNeeded();
+  });
+  window.addEventListener('pageshow', refreshIfNeeded);
+  window.addEventListener('online', () => loadConditions());
+  setInterval(refreshIfNeeded, 5 * 60e3);
 }
 
 function locateOnce() {

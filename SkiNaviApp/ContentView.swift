@@ -4,6 +4,7 @@ import SkiNaviCore
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(NavigationController.self) private var nav
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showSlopes = true
 
     var body: some View {
@@ -58,6 +59,16 @@ struct ContentView: View {
                 .interactiveDismissDisabled()
         }
         .task { await model.refresh() }
+        .task {
+            // alle 5 Minuten prüfen, ob ein neues Bulletin fällig ist
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 300_000_000_000)
+                await model.refreshIfNeeded()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await model.refreshIfNeeded() } }
+        }
     }
 }
 
@@ -97,6 +108,11 @@ struct ConditionsHeader: View {
                 } else {
                     Text(model.weatherError ?? "Wetter wird geladen …").font(.caption)
                 }
+            }
+            if let note = model.staleNote {
+                Label(note, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Verdict.caution.color)
             }
             if let b = model.bulletin(for: model.selectedTour) {
                 Text("SLF Region \(b.regionName), gültig bis \(b.validUntil.formatted(date: .omitted, time: .shortened))")

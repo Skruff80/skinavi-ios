@@ -164,3 +164,5 @@ textarea{width:100%;min-height:90px;font:inherit;font-size:16px;border:1.5px sol
 .leaflet-top.leaflet-right{top:calc(var(--safe-t) + 166px)}
 .leaflet-top.leaflet-right .leaflet-control-attribution{border-radius:6px 0 0 6px}
 #sheetBody{padding-bottom:28px}
+.chip-bulletin.stale{box-shadow:0 0 0 3px var(--caution),0 2px 10px rgba(0,0,0,.15)}
+.chip-bulletin .stalenote{color:#9a6b00;font-weight:700;white-space:normal}

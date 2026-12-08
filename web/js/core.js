@@ -365,3 +365,43 @@ export function tilesFor(bounds, zMin, zMax) {
   }
   return out;
 }
+
+// ---------- Aktualität ----------
+
+/** Ausgabezeiten des SLF Bulletins (Ortszeit): 08 Uhr (Aktualisierung) und 17 Uhr (Hauptausgabe). */
+export const ISSUE_HOURS = [8, 17];
+export const REFRESH_AFTER_MIN = 30;
+
+/** Letzte Ausgabezeit vor `now`. */
+export function latestIssue(now = new Date()) {
+  const cands = [];
+  for (const dayBack of [0, 1]) {
+    for (const h of ISSUE_HOURS) {
+      const d = new Date(now);
+      d.setDate(d.getDate() - dayBack);
+      d.setHours(h, 0, 0, 0);
+      if (d <= now) cands.push(d);
+    }
+  }
+  return new Date(Math.max(...cands.map((d) => d.getTime())));
+}
+
+/**
+ * Neu laden, wenn noch nie geladen, der letzte Abruf älter als 30 Minuten ist
+ * oder seit dem letzten Abruf eine Ausgabezeit des Bulletins verstrichen ist.
+ */
+export function needsRefresh(lastLoad, now = new Date()) {
+  if (!lastLoad) return true;
+  if (now - lastLoad > REFRESH_AFTER_MIN * 60e3) return true;
+  return lastLoad < latestIssue(now);
+}
+
+/** Hinweis zur Aktualität für die Kopfzeile, null wenn alles aktuell ist. */
+export function staleness(bulletin, lastLoad, now = new Date()) {
+  if (bulletin && now > bulletin.validUntil) return 'Bulletin abgelaufen, bitte aktualisieren';
+  if (lastLoad && now - lastLoad > 3 * 3600e3) {
+    const h = Math.floor((now - lastLoad) / 3600e3);
+    return `Stand vor ${h} Stunden, bitte aktualisieren`;
+  }
+  return null;
+}

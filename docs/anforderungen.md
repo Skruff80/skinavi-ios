@@ -39,6 +39,7 @@ Vor einer Veröffentlichung klären, ob dieser Unterschied für Nutzer genügt.
 | A20 | Funktionen A15 bis A19 in der nativen App | umgesetzt, Test auf dem Gerät offen |
 | A21 | Alle Touren auf der Karte in Ampelfarbe, gewählte Tour hervorgehoben, Auswahl per Klick auf Route oder Gipfelpunkt, Name beim Überfahren | umgesetzt (Web und iOS) |
 | A22 | Breiter Bildschirm: Details als Seitenleiste über die ganze Höhe; Handy: ziehbares Detailfeld (klein, halb, gross), weitere Touren im Gebiet direkt im Detail | umgesetzt (Web) |
+| A23 | Aktualität: Bulletin und Wetter beim Start, beim Zurückkehren in die App und alle 5 Minuten prüfen; neu laden nach 30 Minuten oder nach einer Ausgabezeit des SLF (08 und 17 Uhr); Kopfzeile warnt bei abgelaufenem Bulletin oder Stand älter als 3 Stunden; letzter Stand bleibt ohne Netz verfügbar | umgesetzt (Web und iOS) |
 
 ## Bewertungsmodell
 

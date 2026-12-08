@@ -279,3 +279,30 @@ final class PlausibilityTests: XCTestCase {
         XCTAssertEqual(a.verdict, .avoid)
     }
 }
+
+final class RefreshPolicyTests: XCTestCase {
+    let zurich = TimeZone(identifier: "Europe/Zurich")!
+
+    func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = zurich
+        return cal.date(from: DateComponents(year: 2026, month: 12, day: d, hour: h, minute: m))!
+    }
+
+    func testNeedsRefresh() {
+        XCTAssertTrue(RefreshPolicy.needsRefresh(lastLoad: nil, now: at(8, 10), timeZone: zurich))
+        XCTAssertFalse(RefreshPolicy.needsRefresh(lastLoad: at(8, 10), now: at(8, 10, 20), timeZone: zurich))
+        XCTAssertTrue(RefreshPolicy.needsRefresh(lastLoad: at(8, 10), now: at(8, 10, 45), timeZone: zurich))
+        XCTAssertTrue(RefreshPolicy.needsRefresh(lastLoad: at(8, 16, 50), now: at(8, 17, 5), timeZone: zurich))
+        XCTAssertFalse(RefreshPolicy.needsRefresh(lastLoad: at(8, 17, 2), now: at(8, 17, 20), timeZone: zurich))
+        XCTAssertEqual(RefreshPolicy.latestIssue(now: at(9, 7), timeZone: zurich), at(8, 17))
+        XCTAssertEqual(RefreshPolicy.latestIssue(now: at(9, 9), timeZone: zurich), at(9, 8))
+    }
+
+    func testStaleness() {
+        let b = AvalancheBulletin(regionID: "X", regionName: "X", validFrom: at(8, 17), validUntil: at(9, 17), ratings: [DangerRating(level: .low)], problems: [])
+        XCTAssertNil(RefreshPolicy.staleness(bulletin: b, dataTime: at(9, 10), now: at(9, 10, 10)))
+        XCTAssertEqual(RefreshPolicy.staleness(bulletin: b, dataTime: at(9, 10), now: at(9, 18)), "Bulletin abgelaufen, bitte aktualisieren")
+        XCTAssertEqual(RefreshPolicy.staleness(bulletin: nil, dataTime: at(9, 6), now: at(9, 10)), "Stand vor 4 Stunden, bitte aktualisieren")
+    }
+}
