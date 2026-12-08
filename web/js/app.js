@@ -1,6 +1,6 @@
 import * as C from './core.js';
 
-const VERSION = '0.7.1';
+const VERSION = '0.8.0';
 // Wetterpunkt pro Gebiet (Punktprognose Open Meteo)
 const AREA_WX = {
   'Stoos und Fronalpstock': { lat: 46.969, lon: 8.638, elevation: 1900, label: 'Fronalpstock 1900 m' },
@@ -160,7 +160,8 @@ function mapPadding() {
 
 function tourLabel(t) {
   const v = st.assess.get(t.id)?.verdict ?? C.GOOD;
-  return `<b>${esc(t.summit)} ${t.summitAltitude} m</b><br>${esc(t.name)}<br><span style="color:${VCOL[v]};font-weight:700">● ${C.VERDICT_DE[v]}</span>${t.difficulty ? ` · ${esc(t.difficulty)}` : ''}`;
+  const why = v !== C.GOOD ? `<br><span class="small">${esc(C.mainReason(st.assess.get(t.id)))}</span>` : '';
+  return `<b>${esc(t.summit)} ${t.summitAltitude} m</b><br>${esc(t.name)}<br><span style="color:${VCOL[v]};font-weight:700">● ${C.VERDICT_DE[v]}</span>${t.difficulty ? ` · ${esc(t.difficulty)}` : ''}${why}`;
 }
 
 function drawRoutes(fit) {
@@ -220,6 +221,24 @@ function drawRoutes(fit) {
     if (fit) map.fitBounds(b, { ...pad, maxZoom: 15 });
     else if (!map.getBounds().contains(b)) map.fitBounds(b, { ...pad, maxZoom: map.getZoom() });
   }
+}
+
+let stretchLayer = null;
+
+/** Zoomt auf einen Abschnitt der gewählten Tour und hebt ihn kurz hervor. */
+function showStretch(from, to) {
+  const t = selTour();
+  if (!t) return;
+  const pts = t.samples.slice(Math.max(0, from - 1), to + 2).map((s) => [s.lat, s.lon]);
+  if (!pts.length) return;
+  if (!isWide()) setSheet('peek');
+  stretchLayer?.remove();
+  stretchLayer = L.layerGroup([
+    L.polyline(pts, { color: '#000', weight: 20, opacity: 0.25, lineCap: 'round', interactive: false }),
+    L.polyline(pts, { color: '#fff', weight: 4, dashArray: '6 8', opacity: 1, lineCap: 'round', interactive: false, className: 'stretchflash' }),
+  ]).addTo(map);
+  setTimeout(() => map.fitBounds(L.latLngBounds(pts), { ...mapPadding(), maxZoom: 16 }), 50);
+  setTimeout(() => { stretchLayer?.remove(); stretchLayer = null; }, 6000);
 }
 
 function select(id, fit) {
@@ -312,7 +331,7 @@ function renderSheet() {
     <div class="verdict v${a.verdict}">
       <h2>${C.VERDICT_DE[a.verdict]}: ${esc(t.summit)} ${t.summitAltitude} m</h2>
       <p class="sub">${esc(t.name)}${t.difficulty ? ` · ${esc(t.difficulty)}` : ''}</p>
-      <p>${C.VERDICT_ADVICE[a.verdict]}</p>
+      ${verdictWhy(a)}
     </div>
     <div class="btnrow">
       <button class="btn primary" data-act="start">Tour starten</button>
@@ -323,12 +342,15 @@ function renderSheet() {
     ${profileSVG(t, a)}
     <div class="kv">${stat(t.ascent ?? '–', 'Hm Aufstieg')}${stat(esc(t.ascentTime ?? '–'), 'Aufstieg')}${stat(`${maxSlope}°`, 'steilste Stelle')}${stat(`${(t.lengthM / 1000).toFixed(1)} km`, 'Länge')}</div>
     ${weatherDays(t)}
-    <ul class="reasons">${a.reasons.map((r) => `<li><span class="dot d${r.verdict}"></span><span>${esc(r.text)}</span></li>`).join('')}</ul>
+    <ul class="reasons">${a.reasons.map((r) => (r.from != null
+    ? `<li><span class="dot d${r.verdict}"></span><button class="reasonlink" data-from="${r.from}" data-to="${r.to}">${esc(r.text)} <span class="onmap">Auf der Karte zeigen ›</span></button></li>`
+    : `<li><span class="dot d${r.verdict}"></span><span>${esc(r.text)}</span></li>`)).join('')}</ul>
     ${t.sacUrl ? `<a class="link" href="${esc(t.sacUrl)}" target="_blank" rel="noopener">Beschreibung im SAC Tourenportal ›</a>` : ''}
     <h3 class="sect">Weitere Touren im Gebiet ${esc(t.area)}</h3>
     <div class="minilist">${siblings.map((x) => {
       const v = st.assess.get(x.id).verdict;
-      return `<button class="minirow" data-tour="${esc(x.id)}"><span class="dot d${v}"></span><span><b>${esc(x.summit)}</b> <small>${esc(x.name)}</small></span><span class="sac">${esc(x.difficulty ?? '')}</span></button>`;
+      const why = v !== C.GOOD ? `<small class="rowwhy">${esc(C.mainReason(st.assess.get(x.id)))}</small>` : '';
+      return `<button class="minirow" data-tour="${esc(x.id)}"><span class="dot d${v}"></span><span><b>${esc(x.summit)}</b> <small>${esc(x.name)}</small>${why}</span><span class="sac">${esc(x.difficulty ?? '')}</span></button>`;
     }).join('')}</div>
     <p class="small">Gebiet ${esc(t.area)}, SLF Region ${esc(t.regionName || t.regionID || 'unbekannt')}. Planungshilfe, ersetzt keine Beurteilung vor Ort. Bulletin ${st.bulletinAt ? `Stand ${fmtTime(st.bulletinAt)}` : 'fehlt'}${st.bulletinErr ? ` (${esc(st.bulletinErr)})` : ''}.</p>`;
 }
@@ -386,6 +408,14 @@ function setDay(d) {
   computeWeather();
   recompute();
   renderAll();
+}
+
+/** Hauptgrund und weitere Gründe in Kurzform für die Ampelkarte. */
+function verdictWhy(a) {
+  if (a.verdict === C.GOOD) return `<p>${C.VERDICT_ADVICE[a.verdict]}</p>`;
+  const main = C.mainReason(a);
+  const others = a.reasons.filter((r) => r.verdict !== C.GOOD && r.short && r.short !== main).slice(0, 2).map((r) => esc(r.short));
+  return `<p class="why"><b>Grund:</b> ${esc(main)}</p>${others.length ? `<p class="why2">Ausserdem: ${others.join(' · ')}</p>` : ''}`;
 }
 
 const fmtTemp = (v) => (v == null ? '–' : `${Math.round(v) < 0 ? '−' : ''}${Math.abs(Math.round(v))}`);
@@ -481,7 +511,7 @@ function renderTours() {
   const row = (t) => {
     const v = st.assess.get(t.id).verdict;
     return `<button class="tourrow" data-tour="${esc(t.id)}" aria-label="${esc(`${t.summit}, ${t.name}, ${C.VERDICT_DE[v]}`)}">
-      <span class="dot d${v}"></span><span><b>${esc(t.summit)} ${t.summitAltitude} m</b><small>${esc(t.name)} · ${esc(t.regionName || '')}</small></span><span class="sac">${esc(t.difficulty ?? '')}</span></button>`;
+      <span class="dot d${v}"></span><span><b>${esc(t.summit)} ${t.summitAltitude} m</b><small>${esc(t.name)} · ${esc(t.regionName || '')}</small>${v !== C.GOOD ? `<small class="rowwhy">${esc(C.mainReason(st.assess.get(t.id)))}</small>` : ''}</span><span class="sac">${esc(t.difficulty ?? '')}</span></button>`;
   };
   $('toursBody').innerHTML = st.areas.map((area) => {
     const list = st.tours.filter((t) => t.area === area)
@@ -517,6 +547,8 @@ function bind() {
     if (b) startNav(b.dataset.act === 'sim');
     const r = e.target.closest('[data-tour]');
     if (r) { select(r.dataset.tour, true); $('sheetBody').scrollTop = 0; }
+    const link = e.target.closest('[data-from]');
+    if (link) showStretch(Number(link.dataset.from), Number(link.dataset.to));
   });
   initSheetDrag();
   $('navStop').addEventListener('click', () => stopNav());

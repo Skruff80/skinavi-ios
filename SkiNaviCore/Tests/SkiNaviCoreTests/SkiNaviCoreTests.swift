@@ -347,3 +347,26 @@ final class WeatherRiskTests: XCTestCase {
         XCTAssertEqual(ok.summary, "Wetter unkritisch für diese Tour.")
     }
 }
+
+final class ReasonTextTests: XCTestCase {
+    func testShortReasonsAndLocation() {
+        let now = Date(timeIntervalSince1970: 1_796_731_000)
+        let samples = [25.0, 36, 37, 36, 25].enumerated().map { i, s in
+            TourSample(lon: 8.6, lat: 47 + Double(i) * 0.0005, e: 2_691_000, n: 1_203_000 + Double(i) * 60, h: 2300, slope: s, aspect: .ne)
+        }
+        let tour = Tour(id: "t", summit: "T", summitAltitude: 2600, name: "T", parts: [samples])
+        let b = AvalancheBulletin(regionID: "X", regionName: "X", validFrom: now.addingTimeInterval(-3600), validUntil: now.addingTimeInterval(3600),
+                                  ratings: [DangerRating(level: .moderate)],
+                                  problems: [AvalancheProblem(type: .windSlab, aspects: [.n, .ne, .e], lowerBound: 2000)])
+        let w = WeatherConditions(maxGustKmh: 50, newSnow72hCm: 0, minVisibilityM: 20_000, maxFreezingLevelM: 1000)
+        let a = AssessmentEngine().assess(tour: tour, bulletin: b, weather: w, at: now)
+        XCTAssertTrue(a.reasons.allSatisfy { $0.short.count > 3 })
+        XCTAssertEqual(AssessmentEngine.mainReason(a), "Kritischer Hang 36° NO auf 2300 m, Kernzone")
+        let stretch = a.reasons.first { $0.from != nil }
+        XCTAssertEqual(stretch?.from, 1)
+        XCTAssertEqual(stretch?.to, 3)
+        // abgelaufenes Bulletin verdeckt den Grund am Hang nicht
+        let late = AssessmentEngine().assess(tour: tour, bulletin: b, weather: w, at: now.addingTimeInterval(86_400))
+        XCTAssertTrue(AssessmentEngine.mainReason(late).hasPrefix("Kritischer Hang"))
+    }
+}

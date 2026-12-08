@@ -32,6 +32,12 @@ final class AppModel {
     private(set) var isLoading = false
     private(set) var lastRefresh: Date?
     var selectedTourID: String?
+    /// Abschnitt, auf den die Karte zoomen soll (Token ändert sich bei jedem Antippen).
+    private(set) var focusRange: (tourID: String, from: Int, to: Int, token: UUID)?
+
+    func focus(tour: String, from: Int, to: Int) {
+        focusRange = (tour, from, to, UUID())
+    }
     /// nil = automatisch, 0 = heute, 1 = morgen
     private(set) var dayOffset: Int?
     @ObservationIgnored private var weatherData: [String: Data] = [:]

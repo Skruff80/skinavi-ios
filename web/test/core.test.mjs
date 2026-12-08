@@ -237,3 +237,16 @@ test('Wetterrisiko: Triebschnee in Leehänge der Tour', () => {
   // assess übernimmt den Triebschnee Hinweis
   assert.ok(C.assess(t, bulletin(1), windy, now).reasons.some((x) => x.text.startsWith('Wind aus NW')));
 });
+
+test('Jeder Grund hat eine Kurzform, Abschnitte haben ihre Lage', () => {
+  const a = C.assess(tour([25, 36, 37, 36, 25]), bulletin(2), { ...calm, gust: 50 }, now);
+  assert.ok(a.reasons.every((r) => typeof r.short === 'string' && r.short.length > 3), JSON.stringify(a.reasons));
+  assert.match(C.mainReason(a), /^Kritischer Hang 36° NO auf 2300 m, Kernzone$/);
+  const stretch = a.reasons.find((r) => r.from != null);
+  assert.equal(stretch.from, 1);
+  assert.equal(stretch.to, 3);
+  assert.equal(C.mainReason(C.assess(tour([15, 20]), bulletin(1), calm, now)), 'Keine kritischen Stellen');
+  // abgelaufenes Bulletin verdeckt den Grund am Hang nicht
+  const late = C.assess(tour([25, 38, 38, 38, 25], 'S'), bulletin(2), calm, new Date(+now + 86400e3));
+  assert.match(C.mainReason(late), /^Steiler Hang nahe der Grenze/);
+});

@@ -41,6 +41,7 @@ Vor einer Veröffentlichung klären, ob dieser Unterschied für Nutzer genügt.
 | A22 | Breiter Bildschirm: Details als Seitenleiste über die ganze Höhe; Handy: ziehbares Detailfeld (klein, halb, gross), weitere Touren im Gebiet direkt im Detail | umgesetzt (Web) |
 | A23 | Aktualität: Bulletin und Wetter beim Start, beim Zurückkehren in die App und alle 5 Minuten prüfen; neu laden nach 30 Minuten oder nach einer Ausgabezeit des SLF (08 und 17 Uhr); Kopfzeile warnt bei abgelaufenem Bulletin oder Stand älter als 3 Stunden; letzter Stand bleibt ohne Netz verfügbar | umgesetzt (Web und iOS) |
 | A24 | Wetter in den Tourdetails: Kacheln Heute und Morgen (07 bis 14 Uhr) mit Ampel und Einschätzung für diese Tour, Böen mit Windrichtung, Temperatur, Neuschnee, Sicht, Nullgradgrenze; aufklappbarer Stundenverlauf; Prognose pro Gebiet | umgesetzt (Web und iOS) |
+| A25 | Bei «Mit Vorsicht» und «Abraten» klarer Grund: Hauptgrund in Kurzform in der Ampelkarte, weitere Gründe darunter; Kurzgrund in Tourenliste, «Weitere Touren» und beim Überfahren auf der Karte; Gründe zu einer Stelle zoomen per Antippen auf diese Stelle. Gründe der Tour selbst haben Vorrang vor Hinweisen zur Datenlage | umgesetzt (Web und iOS) |
 
 ## Bewertungsmodell
 

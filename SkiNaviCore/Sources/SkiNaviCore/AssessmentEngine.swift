@@ -38,6 +38,13 @@ public struct SampleAssessment: Sendable, Equatable {
 public struct Reason: Sendable, Equatable {
     public var verdict: Verdict
     public var text: String
+    /// Kurzform für Ampelkarte, Listen und Karte.
+    public var short: String = ""
+    /// Hinweis zur Datenlage (Bulletin oder Prognose fehlt), nicht zur Tour selbst.
+    public var isData: Bool = false
+    /// Lage des Abschnitts als Index in `tour.samples`, falls der Grund eine Stelle betrifft.
+    public var from: Int?
+    public var to: Int?
 }
 
 public struct WeatherRisk: Sendable, Equatable {
@@ -151,13 +158,14 @@ public struct AssessmentEngine: Sendable {
         // Bulletin
         if let bulletin {
             if bulletin.maxRating.level == .veryHigh {
-                reasons.append(Reason(verdict: .avoid, text: "Gefahrenstufe 5 (sehr gross): auf Skitouren verzichten."))
+                reasons.append(Reason(verdict: .avoid, text: "Gefahrenstufe 5 (sehr gross): auf Skitouren verzichten.", short: "Gefahrenstufe 5"))
             }
             if !bulletin.isValid(at: date) {
-                reasons.append(Reason(verdict: .caution, text: "Das geladene Bulletin gilt nicht für diesen Zeitpunkt. Aktuelles Bulletin laden, das neue erscheint täglich um 17 Uhr."))
+                reasons.append(Reason(verdict: .caution, text: "Das geladene Bulletin gilt nicht für diesen Zeitpunkt. Aktuelles Bulletin laden, das neue erscheint täglich um 17 Uhr.",
+                                      short: date > bulletin.validUntil ? "Bulletin für diesen Tag fehlt noch" : "Bulletin nicht gültig", isData: true))
             }
         } else {
-            reasons.append(Reason(verdict: .caution, text: "Kein Lawinenbulletin geladen. Beurteilung nur nach Gelände."))
+            reasons.append(Reason(verdict: .caution, text: "Kein Lawinenbulletin geladen. Beurteilung nur nach Gelände.", short: "Kein Lawinenbulletin", isData: true))
         }
 
         // Kritische Abschnitte
@@ -167,12 +175,12 @@ public struct AssessmentEngine: Sendable {
         if let w = weather {
             reasons += Self.weatherReasons(tour: tour, slopes: samples.map(\.slope), weather: w)
         } else {
-            reasons.append(Reason(verdict: .caution, text: "Keine Wetterprognose geladen."))
+            reasons.append(Reason(verdict: .caution, text: "Keine Wetterprognose geladen.", short: "Keine Wetterprognose", isData: true))
         }
 
         let worst = max(samples.map(\.verdict).max() ?? .good, reasons.map(\.verdict).max() ?? .good)
         if reasons.isEmpty {
-            reasons.append(Reason(verdict: .good, text: "Alle Abschnitte liegen unter der Neigungsgrenze, das Wetter ist unkritisch. Trotzdem vor Ort beurteilen."))
+            reasons.append(Reason(verdict: .good, text: "Alle Abschnitte liegen unter der Neigungsgrenze, das Wetter ist unkritisch. Trotzdem vor Ort beurteilen.", short: "Keine kritischen Stellen"))
         }
         return TourAssessment(verdict: worst, samples: samples, reasons: reasons.sorted { $0.verdict > $1.verdict })
     }
@@ -204,18 +212,25 @@ public struct AssessmentEngine: Sendable {
                 let core = steepest.inCoreZone ? ", Kernzone" : ""
                 let summit = g.contains { $0.nearSummit } ? " Gipfelaufschwung, eventuell Skidepot." : ""
                 let deg = Int(steepest.slope.rounded())
+                let from = g.first!.index, to = g.last!.index
+                let whereText = heights.min() == heights.max() ? "\(heights[0]) m" : "\(heights.min()!) bis \(heights.max()!) m"
                 if verdict == .caution && g.contains(where: { $0.uncertain }) {
-                    return Reason(verdict: verdict, text: "Unsichere Stelle \(range): berechnet bis \(deg)° \(aspect), für \(tour.difficulty ?? "diese Schwierigkeit") unüblich steil. Stelle auf der Karte prüfen.\(summit)")
+                    return Reason(verdict: verdict, text: "Unsichere Stelle \(range): berechnet bis \(deg)° \(aspect), für \(tour.difficulty ?? "diese Schwierigkeit") unüblich steil. Stelle auf der Karte prüfen.\(summit)",
+                                  short: "Unsichere Neigung \(deg)° auf \(whereText) prüfen", from: from, to: to)
                 }
                 if verdict == .caution && g.allSatisfy({ $0.wet }) {
-                    return Reason(verdict: verdict, text: "Nassschnee möglich \(range): \(deg)° \(aspect), besonnt und unter der Nullgradgrenze. Früh begehen.")
+                    return Reason(verdict: verdict, text: "Nassschnee möglich \(range): \(deg)° \(aspect), besonnt und unter der Nullgradgrenze. Früh begehen.",
+                                  short: "Nassschnee \(deg)° \(aspect) auf \(whereText)", from: from, to: to)
                 }
                 if verdict == .caution && g.contains(where: { $0.extreme }) {
-                    return Reason(verdict: verdict, text: "Extremes Steilgelände \(range): bis \(deg)° \(aspect). Bei Stufe 1 einzeln begehen, Absturzgefahr beachten.\(summit)")
+                    return Reason(verdict: verdict, text: "Extremes Steilgelände \(range): bis \(deg)° \(aspect). Bei Stufe 1 einzeln begehen, Absturzgefahr beachten.\(summit)",
+                                  short: "Extremes Steilgelände \(deg)° \(aspect) auf \(whereText)", from: from, to: to)
                 }
                 let what = verdict == .avoid ? "Kritischer Abschnitt" : "Heikler Abschnitt"
                 let limitText = steepest.limit == 0 ? "keine Touren" : "Grenze \(steepest.limit)°"
-                return Reason(verdict: verdict, text: "\(what) \(range): bis \(deg)° \(aspect)\(core), \(limitText).\(summit)")
+                return Reason(verdict: verdict, text: "\(what) \(range): bis \(deg)° \(aspect)\(core), \(limitText).\(summit)",
+                              short: "\(verdict == .avoid ? "Kritischer Hang" : "Steiler Hang nahe der Grenze") \(deg)° \(aspect) auf \(whereText)\(core)",
+                              from: from, to: to)
             }
     }
 
@@ -244,14 +259,15 @@ public struct AssessmentEngine: Sendable {
         let high = tour.highestPoint >= 2000
         if w.maxGustKmh >= 70 {
             reasons.append(Reason(verdict: high ? .avoid : .caution,
-                                  text: "Sturmböen bis \(Int(w.maxGustKmh)) km/h: Grat und Gipfel gefährlich, Triebschnee wird laufend aufgebaut."))
+                                  text: "Sturmböen bis \(Int(w.maxGustKmh)) km/h: Grat und Gipfel gefährlich, Triebschnee wird laufend aufgebaut.",
+                                  short: "Sturmböen bis \(Int(w.maxGustKmh)) km/h"))
         } else if w.maxGustKmh >= 45 {
-            reasons.append(Reason(verdict: .caution, text: "Starke Böen bis \(Int(w.maxGustKmh)) km/h am Grat."))
+            reasons.append(Reason(verdict: .caution, text: "Starke Böen bis \(Int(w.maxGustKmh)) km/h am Grat.", short: "Starke Böen bis \(Int(w.maxGustKmh)) km/h"))
         }
         if w.newSnow72hCm >= 50 {
-            reasons.append(Reason(verdict: .avoid, text: "\(Int(w.newSnow72hCm)) cm Neuschnee in 72 h: Hänge über 30° meiden."))
+            reasons.append(Reason(verdict: .avoid, text: "\(Int(w.newSnow72hCm)) cm Neuschnee in 72 h: Hänge über 30° meiden.", short: "\(Int(w.newSnow72hCm)) cm Neuschnee"))
         } else if w.newSnow72hCm >= 20 {
-            reasons.append(Reason(verdict: .caution, text: "\(Int(w.newSnow72hCm)) cm Neuschnee in 72 h: frische Triebschneeansammlungen beachten."))
+            reasons.append(Reason(verdict: .caution, text: "\(Int(w.newSnow72hCm)) cm Neuschnee in 72 h: frische Triebschneeansammlungen beachten.", short: "\(Int(w.newSnow72hCm)) cm Neuschnee"))
         }
         // Triebschnee: Wind mit lockerem Schnee verfrachtet in Leehänge
         if let from = w.windFromDeg, w.maxGustKmh >= 40, w.newSnow72hCm >= 5 {
@@ -259,20 +275,22 @@ public struct AssessmentEngine: Sendable {
             if all.indices.contains(where: { i in slopes.indices.contains(i) && slopes[i] >= 30 && all[i].aspect.map { lee.contains($0) } == true }) {
                 let names = Aspect.allCases.filter { lee.contains($0) }.map(\.shortGerman).joined(separator: ", ")
                 reasons.append(Reason(verdict: .caution,
-                                      text: "Wind aus \(compass(from).shortGerman) mit Böen bis \(Int(w.maxGustKmh)) km/h verfrachtet Neuschnee in \(names) Hänge. Die Tour hat steile Hänge in diesen Expositionen."))
+                                      text: "Wind aus \(compass(from).shortGerman) mit Böen bis \(Int(w.maxGustKmh)) km/h verfrachtet Neuschnee in \(names) Hänge. Die Tour hat steile Hänge in diesen Expositionen.",
+                                      short: "Triebschnee in \(names) Hängen"))
             }
         }
         let maxSlope = slopes.max() ?? 0
         if w.minVisibilityM < 500 {
             reasons.append(Reason(verdict: (maxSlope > 30 || high) ? .avoid : .caution,
-                                  text: "Sicht unter 500 m: Gelände und Hänge kaum beurteilbar."))
+                                  text: "Sicht unter 500 m: Gelände und Hänge kaum beurteilbar.", short: "Sicht unter 500 m"))
         } else if w.minVisibilityM < 2000 {
-            reasons.append(Reason(verdict: .caution, text: "Eingeschränkte Sicht (\(Int(w.minVisibilityM)) m)."))
+            reasons.append(Reason(verdict: .caution, text: "Eingeschränkte Sicht (\(Int(w.minVisibilityM)) m).", short: "Eingeschränkte Sicht"))
         }
         if w.maxFreezingLevelM > Double(tour.highestPoint),
            all.indices.contains(where: { i in slopes.indices.contains(i) && slopes[i] >= 28 && (all[i].aspect?.isSunExposed ?? false) }) {
             reasons.append(Reason(verdict: .caution,
-                                  text: "Nullgradgrenze \(Int(w.maxFreezingLevelM)) m über dem Gipfel: früh starten, besonnte Hänge vor Mittag abfahren."))
+                                  text: "Nullgradgrenze \(Int(w.maxFreezingLevelM)) m über dem Gipfel: früh starten, besonnte Hänge vor Mittag abfahren.",
+                                  short: "Nassschnee, Nullgradgrenze über dem Gipfel"))
         }
         return reasons
     }
@@ -287,11 +305,17 @@ public struct AssessmentEngine: Sendable {
             slopes[i] >= 28 && (all[i].aspect?.isSunExposed ?? false) && weather.maxFreezingLevelM > Double(all[i].h)
         }
         if wet && weather.maxFreezingLevelM <= Double(tour.highestPoint) {
-            reasons.append(Reason(verdict: .caution, text: "Nassschnee: besonnte Hänge ab 28° liegen zeitweise unter der Nullgradgrenze. Früh begehen."))
+            reasons.append(Reason(verdict: .caution, text: "Nassschnee: besonnte Hänge ab 28° liegen zeitweise unter der Nullgradgrenze. Früh begehen.", short: "Nassschnee an besonnten Hängen"))
         }
         reasons.sort { $0.verdict > $1.verdict }
         let verdict = reasons.map(\.verdict).max() ?? .good
         return WeatherRisk(verdict: verdict, reasons: reasons, summary: reasons.first?.text ?? "Wetter unkritisch für diese Tour.")
+    }
+
+    /// Hauptgrund in wenigen Worten: Gründe der Tour selbst vor Hinweisen zur Datenlage.
+    public static func mainReason(_ a: TourAssessment) -> String {
+        let top = a.reasons.filter { $0.verdict == a.verdict }
+        return (top.first { !$0.isData } ?? top.first ?? a.reasons.first)?.short ?? ""
     }
 
     /// Median über drei Nachbarn, glättet einzelne Ausreisser im Höhenmodell (Felsstufen neben der Spur).

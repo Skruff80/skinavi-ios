@@ -31,7 +31,14 @@ struct TourSheet: View {
                         ForEach(Array(a.reasons.enumerated()), id: \.offset) { _, r in
                             HStack(alignment: .top, spacing: 10) {
                                 Circle().fill(r.verdict.color).frame(width: 10, height: 10).padding(.top, 5)
-                                Text(r.text).font(.subheadline)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(r.text).font(.subheadline)
+                                    if let from = r.from, let to = r.to {
+                                        Button("Auf der Karte zeigen") { model.focus(tour: tour.id, from: from, to: to) }
+                                            .font(.footnote.weight(.semibold))
+                                            .buttonStyle(.borderless)
+                                    }
+                                }
                             }
                         }
                         if let advice = StartAdvisor.advice(tour: tour, weather: model.weather(for: tour)) {
@@ -74,6 +81,10 @@ struct TourSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("\(tour.summit) \(tour.summitAltitude) m").font(.body.weight(.semibold))
                                     Text("\(tour.name) · \(tour.regionName ?? "")").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    if v != .good {
+                                        Text(AssessmentEngine.mainReason(model.assessment(for: tour)))
+                                            .font(.caption).foregroundStyle(Verdict.caution.color)
+                                    }
                                 }
                                 Spacer()
                                 Text(tour.difficulty ?? "").font(.caption.monospaced()).foregroundStyle(.secondary)
@@ -171,7 +182,16 @@ struct VerdictCard: View {
             Text("\(assessment.verdict.german): \(tour.summit)")
                 .font(.title2.weight(.bold))
             Text(tour.name).font(.subheadline.weight(.medium))
-            Text(assessment.verdict.advice).font(.subheadline)
+            if assessment.verdict == .good {
+                Text(assessment.verdict.advice).font(.subheadline)
+            } else {
+                let main = AssessmentEngine.mainReason(assessment)
+                (Text("Grund: ").bold() + Text(main)).font(.subheadline).padding(.top, 2)
+                let others = assessment.reasons.filter { $0.verdict != .good && !$0.short.isEmpty && $0.short != main }.prefix(2).map(\.short)
+                if !others.isEmpty {
+                    Text("Ausserdem: " + others.joined(separator: " · ")).font(.footnote)
+                }
+            }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)

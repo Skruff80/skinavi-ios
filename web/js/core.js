@@ -146,23 +146,23 @@ export function smoothedSlopes(tour) {
 export function weatherReasons(tour, slopes, weather) {
   const reasons = [];
   const high = tour.highest >= 2000;
-  if (weather.gust >= 70) reasons.push({ verdict: high ? AVOID : CAUTION, text: `Sturmböen bis ${Math.round(weather.gust)} km/h: Grat und Gipfel gefährlich, Triebschnee wird laufend aufgebaut.` });
-  else if (weather.gust >= 45) reasons.push({ verdict: CAUTION, text: `Starke Böen bis ${Math.round(weather.gust)} km/h am Grat.` });
-  if (weather.snow72 >= 50) reasons.push({ verdict: AVOID, text: `${Math.round(weather.snow72)} cm Neuschnee in 72 h: Hänge über 30° meiden.` });
-  else if (weather.snow72 >= 20) reasons.push({ verdict: CAUTION, text: `${Math.round(weather.snow72)} cm Neuschnee in 72 h: frische Triebschneeansammlungen beachten.` });
+  if (weather.gust >= 70) reasons.push({ verdict: high ? AVOID : CAUTION, short: `Sturmböen bis ${Math.round(weather.gust)} km/h`, text: `Sturmböen bis ${Math.round(weather.gust)} km/h: Grat und Gipfel gefährlich, Triebschnee wird laufend aufgebaut.` });
+  else if (weather.gust >= 45) reasons.push({ verdict: CAUTION, short: `Starke Böen bis ${Math.round(weather.gust)} km/h`, text: `Starke Böen bis ${Math.round(weather.gust)} km/h am Grat.` });
+  if (weather.snow72 >= 50) reasons.push({ verdict: AVOID, short: `${Math.round(weather.snow72)} cm Neuschnee`, text: `${Math.round(weather.snow72)} cm Neuschnee in 72 h: Hänge über 30° meiden.` });
+  else if (weather.snow72 >= 20) reasons.push({ verdict: CAUTION, short: `${Math.round(weather.snow72)} cm Neuschnee`, text: `${Math.round(weather.snow72)} cm Neuschnee in 72 h: frische Triebschneeansammlungen beachten.` });
   // Triebschnee: Wind mit lockerem Schnee verfrachtet in Leehänge
   if (weather.windFrom != null && weather.gust >= 40 && weather.snow72 >= 5) {
     const lee = leeAspects(weather.windFrom);
     if (tour.samples.some((s, i) => slopes[i] >= 30 && lee.has(s.aspect))) {
       const names = ASPECTS.filter((a) => lee.has(a)).map((a) => ASPECT_DE[a]).join(', ');
-      reasons.push({ verdict: CAUTION, text: `Wind aus ${ASPECT_DE[compass(weather.windFrom)]} mit Böen bis ${Math.round(weather.gust)} km/h verfrachtet Neuschnee in ${names} Hänge. Die Tour hat steile Hänge in diesen Expositionen.` });
+      reasons.push({ verdict: CAUTION, short: `Triebschnee in ${names} Hängen`, text: `Wind aus ${ASPECT_DE[compass(weather.windFrom)]} mit Böen bis ${Math.round(weather.gust)} km/h verfrachtet Neuschnee in ${names} Hänge. Die Tour hat steile Hänge in diesen Expositionen.` });
     }
   }
   const maxSlope = Math.max(0, ...slopes);
-  if (weather.visibility < 500) reasons.push({ verdict: maxSlope > 30 || high ? AVOID : CAUTION, text: 'Sicht unter 500 m: Gelände und Hänge kaum beurteilbar.' });
-  else if (weather.visibility < 2000) reasons.push({ verdict: CAUTION, text: `Eingeschränkte Sicht (${Math.round(weather.visibility)} m).` });
+  if (weather.visibility < 500) reasons.push({ verdict: maxSlope > 30 || high ? AVOID : CAUTION, short: 'Sicht unter 500 m', text: 'Sicht unter 500 m: Gelände und Hänge kaum beurteilbar.' });
+  else if (weather.visibility < 2000) reasons.push({ verdict: CAUTION, short: 'Eingeschränkte Sicht', text: `Eingeschränkte Sicht (${Math.round(weather.visibility)} m).` });
   if (weather.freezing > tour.highest && tour.samples.some((s, i) => slopes[i] >= 28 && SUNNY.has(s.aspect))) {
-    reasons.push({ verdict: CAUTION, text: `Nullgradgrenze ${Math.round(weather.freezing)} m über dem Gipfel: früh starten, besonnte Hänge vor Mittag abfahren.` });
+    reasons.push({ verdict: CAUTION, short: 'Nassschnee, Nullgradgrenze über dem Gipfel', text: `Nullgradgrenze ${Math.round(weather.freezing)} m über dem Gipfel: früh starten, besonnte Hänge vor Mittag abfahren.` });
   }
   return reasons;
 }
@@ -177,11 +177,11 @@ export function weatherRisk(tour, weather) {
   const reasons = weatherReasons(tour, slopes, weather);
   const wet = tour.samples.some((s, i) => slopes[i] >= 28 && SUNNY.has(s.aspect) && weather.freezing > s.h);
   if (wet && weather.freezing <= tour.highest) {
-    reasons.push({ verdict: CAUTION, text: 'Nassschnee: besonnte Hänge ab 28° liegen zeitweise unter der Nullgradgrenze. Früh begehen.' });
+    reasons.push({ verdict: CAUTION, short: 'Nassschnee an besonnten Hängen', text: 'Nassschnee: besonnte Hänge ab 28° liegen zeitweise unter der Nullgradgrenze. Früh begehen.' });
   }
   reasons.sort((a, b) => b.verdict - a.verdict);
   const verdict = Math.max(GOOD, ...reasons.map((r) => r.verdict));
-  return { verdict, reasons, summary: reasons.length ? reasons[0].text : 'Wetter unkritisch für diese Tour.' };
+  return { verdict, reasons, summary: reasons.length ? reasons[0].text : 'Wetter unkritisch für diese Tour.', short: reasons.length ? reasons[0].short : 'Wetter unkritisch' };
 }
 
 /**
@@ -315,10 +315,10 @@ export function assess(tour, bulletin, weather, now = new Date(), cautionMargin 
   }
 
   if (bulletin) {
-    if (maxRating(bulletin).level === 5) reasons.push({ verdict: AVOID, text: 'Gefahrenstufe 5 (sehr gross): auf Skitouren verzichten.' });
-    if (!isValid(bulletin, now)) reasons.push({ verdict: CAUTION, text: 'Das geladene Bulletin gilt nicht für diesen Zeitpunkt. Aktuelles Bulletin laden, das neue erscheint täglich um 17 Uhr.' });
+    if (maxRating(bulletin).level === 5) reasons.push({ verdict: AVOID, short: 'Gefahrenstufe 5', text: 'Gefahrenstufe 5 (sehr gross): auf Skitouren verzichten.' });
+    if (!isValid(bulletin, now)) reasons.push({ verdict: CAUTION, kind: 'data', short: now > bulletin.validUntil ? 'Bulletin für diesen Tag fehlt noch' : 'Bulletin nicht gültig', text: 'Das geladene Bulletin gilt nicht für diesen Zeitpunkt. Aktuelles Bulletin laden, das neue erscheint täglich um 17 Uhr.' });
   } else {
-    reasons.push({ verdict: CAUTION, text: 'Kein Lawinenbulletin geladen. Beurteilung nur nach Gelände.' });
+    reasons.push({ verdict: CAUTION, kind: 'data', short: 'Kein Lawinenbulletin', text: 'Kein Lawinenbulletin geladen. Beurteilung nur nach Gelände.' });
   }
 
   reasons.push(...stretches(samples, tour));
@@ -326,11 +326,11 @@ export function assess(tour, bulletin, weather, now = new Date(), cautionMargin 
   if (weather) {
     reasons.push(...weatherReasons(tour, samples.map((x) => x.slope), weather));
   } else {
-    reasons.push({ verdict: CAUTION, text: 'Keine Wetterprognose geladen.' });
+    reasons.push({ verdict: CAUTION, kind: 'data', short: 'Keine Wetterprognose', text: 'Keine Wetterprognose geladen.' });
   }
 
   const verdict = Math.max(GOOD, ...samples.map((s) => s.verdict), ...reasons.map((r) => r.verdict));
-  if (!reasons.length) reasons.push({ verdict: GOOD, text: 'Alle Abschnitte liegen unter der Neigungsgrenze, das Wetter ist unkritisch. Trotzdem vor Ort beurteilen.' });
+  if (!reasons.length) reasons.push({ verdict: GOOD, short: 'Keine kritischen Stellen', text: 'Alle Abschnitte liegen unter der Neigungsgrenze, das Wetter ist unkritisch. Trotzdem vor Ort beurteilen.' });
   reasons.sort((a, b) => b.verdict - a.verdict);
   return { verdict, samples, reasons };
 }
@@ -356,18 +356,22 @@ export function stretches(samples, tour) {
       const lo = Math.min(...hs), hi = Math.max(...hs);
       const range = lo === hi ? `auf ${lo} m` : `${lo} bis ${hi} m`;
       const summit = g.some((s) => s.nearSummit) ? ' Gipfelaufschwung, eventuell Skidepot.' : '';
+      const span = { from: g[0].index, to: g[g.length - 1].index };
+      const deg = Math.round(steep.slope);
+      const where = lo === hi ? `${lo} m` : `${lo} bis ${hi} m`;
       if (verdict === CAUTION && g.some((s) => s.uncertain)) {
-        return { verdict, text: `Unsichere Stelle ${range}: berechnet bis ${Math.round(steep.slope)}° ${asp}, für ${tour.difficulty} unüblich steil. Stelle auf der Karte prüfen.${summit}` };
+        return { verdict, ...span, short: `Unsichere Neigung ${deg}° auf ${where} prüfen`, text: `Unsichere Stelle ${range}: berechnet bis ${Math.round(steep.slope)}° ${asp}, für ${tour.difficulty} unüblich steil. Stelle auf der Karte prüfen.${summit}` };
       }
       if (verdict === CAUTION && g.every((s) => s.wet)) {
-        return { verdict, text: `Nassschnee möglich ${range}: ${Math.round(steep.slope)}° ${asp}, besonnt und unter der Nullgradgrenze. Früh begehen.` };
+        return { verdict, ...span, short: `Nassschnee ${deg}° ${asp} auf ${where}`, text: `Nassschnee möglich ${range}: ${Math.round(steep.slope)}° ${asp}, besonnt und unter der Nullgradgrenze. Früh begehen.` };
       }
       if (verdict === CAUTION && g.some((s) => s.extreme)) {
-        return { verdict, text: `Extremes Steilgelände ${range}: bis ${Math.round(steep.slope)}° ${asp}. Bei Stufe 1 einzeln begehen, Absturzgefahr beachten.${summit}` };
+        return { verdict, ...span, short: `Extremes Steilgelände ${deg}° ${asp} auf ${where}`, text: `Extremes Steilgelände ${range}: bis ${Math.round(steep.slope)}° ${asp}. Bei Stufe 1 einzeln begehen, Absturzgefahr beachten.${summit}` };
       }
       const what = verdict === AVOID ? 'Kritischer Abschnitt' : 'Heikler Abschnitt';
       const limitText = steep.limit === 0 ? 'keine Touren' : `Grenze ${steep.limit}°`;
-      return { verdict, text: `${what} ${range}: bis ${Math.round(steep.slope)}° ${asp}${steep.inCore ? ', Kernzone' : ''}, ${limitText}.${summit}` };
+      const shortWhat = verdict === AVOID ? 'Kritischer Hang' : 'Steiler Hang nahe der Grenze';
+      return { verdict, ...span, short: `${shortWhat} ${deg}° ${asp} auf ${where}${steep.inCore ? ', Kernzone' : ''}`, text: `${what} ${range}: bis ${Math.round(steep.slope)}° ${asp}${steep.inCore ? ', Kernzone' : ''}, ${limitText}.${summit}` };
     });
 }
 
@@ -464,4 +468,12 @@ export function staleness(bulletin, lastLoad, now = new Date()) {
     return `Stand vor ${h} Stunden, bitte aktualisieren`;
   }
   return null;
+}
+
+/** Hauptgrund einer Bewertung in wenigen Worten (für Ampelkarte, Listen, Karte). */
+export function mainReason(assessment) {
+  // Gründe der Tour selbst (Hang, Wetter) vor Hinweisen zur Datenlage (Bulletin, Prognose fehlt)
+  const top = assessment.reasons.filter((x) => x.verdict === assessment.verdict);
+  const r = top.find((x) => x.kind !== 'data') || top[0] || assessment.reasons[0];
+  return r?.short || '';
 }

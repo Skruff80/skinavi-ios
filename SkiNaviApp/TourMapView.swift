@@ -11,6 +11,8 @@ struct TourMapView: UIViewRepresentable {
     /// Ampel aller Touren, damit auch nicht gewählte Touren eingefärbt werden.
     var verdicts: [String: Verdict] = [:]
     var simulatedPosition: CLLocationCoordinate2D?
+    /// Abschnitt der gewählten Tour, auf den gezoomt wird.
+    var focus: (from: Int, to: Int, token: UUID)?
     var showSlopes: Bool
     var onSelect: (String) -> Void
 
@@ -93,6 +95,21 @@ struct TourMapView: UIViewRepresentable {
             map.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: 180, left: 40, bottom: 320, right: 40), animated: true)
         }
 
+        // Auf einen Abschnitt zoomen (Gründe «Auf der Karte zeigen»)
+        if let f = focus, f.token != c.lastFocusToken, let tour = tours.first(where: { $0.id == selectedID }) {
+            c.lastFocusToken = f.token
+            let all = tour.samples
+            let lo = max(0, f.from - 1), hi = min(all.count - 1, f.to + 1)
+            if lo <= hi {
+                let coords = all[lo...hi].map(\.coordinate)
+                let marker = ColoredPolyline(coordinates: coords, count: coords.count)
+                marker.color = .black.withAlphaComponent(0.35)
+                marker.width = 20
+                map.addOverlay(marker, level: .aboveLabels)
+                map.setVisibleMapRect(marker.boundingMapRect, edgePadding: UIEdgeInsets(top: 220, left: 60, bottom: 360, right: 60), animated: true)
+            }
+        }
+
         // Simulierte Position
         if let pos = simulatedPosition {
             c.simAnnotation.coordinate = pos
@@ -106,6 +123,7 @@ struct TourMapView: UIViewRepresentable {
     final class Coordinator: NSObject, MKMapViewDelegate {
         var parent: TourMapView
         var lastFittedID: String?
+        var lastFocusToken: UUID?
         let simAnnotation = MKPointAnnotation()
 
         init(parent: TourMapView) { self.parent = parent }
