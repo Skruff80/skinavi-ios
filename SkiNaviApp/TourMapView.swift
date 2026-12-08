@@ -50,8 +50,13 @@ struct TourMapView: UIViewRepresentable {
         var selectedLines: [ColoredPolyline] = []
         for tour in tours where tour.id != selectedID {
             for part in tour.parts where part.count > 1 {
+                // dunkler Rand, damit die Route auf der Winterkarte und der Hangneigung sichtbar bleibt
+                let edge = ColoredPolyline(coordinates: part.map(\.coordinate), count: part.count)
+                edge.color = UIColor(red: 0.08, green: 0.13, blue: 0.18, alpha: 0.75)
+                edge.width = 6.5
+                map.addOverlay(edge, level: .aboveLabels)
                 let line = ColoredPolyline(coordinates: part.map(\.coordinate), count: part.count)
-                line.color = (verdicts[tour.id] ?? .good).uiColor.withAlphaComponent(selectedID == nil ? 0.85 : 0.55)
+                line.color = (verdicts[tour.id] ?? .good).uiColor
                 line.width = 3.5
                 map.addOverlay(line, level: .aboveLabels)
             }
@@ -69,10 +74,10 @@ struct TourMapView: UIViewRepresentable {
                     let coords = part[start...end].map(\.coordinate)
                     let casing = ColoredPolyline(coordinates: coords, count: coords.count)
                     casing.color = .white
-                    casing.width = 9
+                    casing.width = 13
                     let line = ColoredPolyline(coordinates: coords, count: coords.count)
                     line.color = v.uiColor
-                    line.width = 5
+                    line.width = 7
                     map.addOverlay(casing, level: .aboveLabels)
                     map.addOverlay(line, level: .aboveLabels)
                     selectedLines.append(line)

@@ -1,5 +1,5 @@
 // Service Worker: App offline verfügbar, Kartenkacheln werden beim Anschauen gespeichert.
-const VERSION = 'skinavi-v9';
+const VERSION = 'skinavi-v10';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'js/core.js', 'manifest.webmanifest',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'data/tours.json',

@@ -1,6 +1,6 @@
 import * as C from './core.js';
 
-const VERSION = '0.7.0';
+const VERSION = '0.7.1';
 // Wetterpunkt pro Gebiet (Punktprognose Open Meteo)
 const AREA_WX = {
   'Stoos und Fronalpstock': { lat: 46.969, lon: 8.638, elevation: 1900, label: 'Fronalpstock 1900 m' },
@@ -170,9 +170,15 @@ function drawRoutes(fit) {
   for (const t of st.tours) {
     if (t.id === st.sel) continue;
     const v = st.assess.get(t.id)?.verdict ?? C.GOOD;
-    const base = { color: VCOL[v], weight: 3.5, opacity: hasSel ? 0.55 : 0.85, lineCap: 'round', interactive: false };
+    // dunkler Rand, damit die Route auf der farbigen Winterkarte und der Hangneigung sichtbar bleibt
+    const edge = { color: '#14212e', weight: 6.5, opacity: 0.75, lineCap: 'round', lineJoin: 'round', interactive: false };
+    const base = { color: VCOL[v], weight: 3.5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false };
+    const edges = t.parts.map((part) => L.polyline(part.map((s) => [s.lat, s.lon]), edge).addTo(allLayer));
     const lines = t.parts.map((part) => L.polyline(part.map((s) => [s.lat, s.lon]), base).addTo(allLayer));
-    const hover = (on) => lines.forEach((l) => l.setStyle(on ? { weight: 6, opacity: 1 } : base));
+    const hover = (on) => {
+      edges.forEach((l) => l.setStyle(on ? { weight: 10, opacity: 0.9 } : edge));
+      lines.forEach((l) => l.setStyle(on ? { weight: 6 } : base));
+    };
     for (const part of t.parts) {
       L.polyline(part.map((s) => [s.lat, s.lon]), { color: '#000', weight: 20, opacity: 0 })
         .bindTooltip(tourLabel(t), { sticky: true, direction: 'top', className: 'tourtip' })
@@ -181,7 +187,7 @@ function drawRoutes(fit) {
         .addTo(allLayer);
     }
     const top = t.samples.reduce((m, s) => (s.h > m.h ? s : m));
-    L.circleMarker([top.lat, top.lon], { radius: 5, color: '#fff', weight: 2, fillColor: VCOL[v], fillOpacity: 1 })
+    L.circleMarker([top.lat, top.lon], { radius: 6, color: '#14212e', weight: 2.5, fillColor: VCOL[v], fillOpacity: 1 })
       .bindTooltip(tourLabel(t), { direction: 'top', className: 'tourtip' })
       .on('click', (e) => { L.DomEvent.stop(e); select(t.id, false); })
       .addTo(allLayer);
@@ -193,14 +199,14 @@ function drawRoutes(fit) {
   const bounds = [];
   for (const part of t.parts) {
     bounds.push(...part.map((s) => [s.lat, s.lon]));
-    L.polyline(part.map((s) => [s.lat, s.lon]), { color: '#14212e', weight: 13, opacity: 0.35, lineCap: 'round', interactive: false }).addTo(selLayer);
-    L.polyline(part.map((s) => [s.lat, s.lon]), { color: '#fff', weight: 10, opacity: 1, lineCap: 'round', interactive: false }).addTo(selLayer);
+    L.polyline(part.map((s) => [s.lat, s.lon]), { color: '#14212e', weight: 18, opacity: 0.7, lineCap: 'round', interactive: false }).addTo(selLayer);
+    L.polyline(part.map((s) => [s.lat, s.lon]), { color: '#fff', weight: 14, opacity: 1, lineCap: 'round', interactive: false }).addTo(selLayer);
     let i = 0;
     while (i < part.length - 1) {
       const v = a.samples[off + i].verdict;
       let j = i + 1;
       while (j < part.length - 1 && a.samples[off + j].verdict === v) j++;
-      L.polyline(part.slice(i, j + 1).map((s) => [s.lat, s.lon]), { color: VCOL[v], weight: 6, opacity: 1, lineCap: 'round', interactive: false }).addTo(selLayer);
+      L.polyline(part.slice(i, j + 1).map((s) => [s.lat, s.lon]), { color: VCOL[v], weight: 8, opacity: 1, lineCap: 'round', interactive: false }).addTo(selLayer);
       i = j;
     }
     off += part.length;
