@@ -1,6 +1,6 @@
 import * as C from './core.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const REGION = 'CH-2133'; // SLF Warnregion Stoos
 const WX = { lat: 46.969, lon: 8.638, elevation: 1900 }; // Wetterpunkt Fronalpstock
 const TILES = {
