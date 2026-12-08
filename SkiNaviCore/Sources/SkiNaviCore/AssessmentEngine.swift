@@ -25,6 +25,12 @@ public struct SampleAssessment: Sendable, Equatable {
     public var limit: Int
     public var inCoreZone: Bool
     public var level: DangerLevel?
+    /// Für die SAC Schwierigkeit unüblich steil, vermutlich Messfehler: gelb mit Prüfhinweis statt rot.
+    public var uncertain: Bool = false
+    /// Stufe 1 und über der Grenze: extremes Steilgelände, gelb.
+    public var extreme: Bool = false
+    /// In den obersten 100 Höhenmetern unter dem Gipfel.
+    public var nearSummit: Bool = false
 }
 
 public struct Reason: Sendable, Equatable {
@@ -50,6 +56,18 @@ public struct AssessmentEngine: Sendable {
 
     public init() {}
 
+    /// Ab so viel Grad über der SAC Erwartung gilt ein Wert als unsicher.
+    public static let plausibilityMargin = 5.0
+
+    /// Grobe obere Neigung pro SAC Skitourenskala (L 30°, WS 35°, ZS 40°, S 45°, SS 50°, AS 55°, EX 60°).
+    public static func sacMaxSlope(_ difficulty: String?) -> Double? {
+        guard let d = difficulty else { return nil }
+        for (prefix, value) in [("EX", 60.0), ("AS", 55), ("SS", 50), ("ZS", 40), ("WS", 35), ("S", 45), ("L", 30)] where d.hasPrefix(prefix) {
+            return value
+        }
+        return nil
+    }
+
     public static func slopeLimit(level: DangerLevel, inCoreZone: Bool, subdivision: Subdivision?) -> Int {
         if level == .veryHigh { return 0 }
         let base: Int
@@ -67,6 +85,7 @@ public struct AssessmentEngine: Sendable {
 
     public func assess(tour: Tour, bulletin: AvalancheBulletin?, weather: WeatherConditions?, at date: Date = Date()) -> TourAssessment {
         let all = tour.samples
+        let expected = Self.sacMaxSlope(tour.difficulty)
         var samples: [SampleAssessment] = []
         var reasons: [Reason] = []
         var offset = 0
@@ -79,8 +98,11 @@ public struct AssessmentEngine: Sendable {
                 var limit = 40
                 var inCore = false
                 var level: DangerLevel?
+                var ratingLevel: DangerLevel?
+                var uncertain = false, extreme = false
                 if let bulletin {
                     let rating = bulletin.rating(at: s.h)
+                    ratingLevel = rating.level
                     inCore = bulletin.isInCoreZone(aspect: s.aspect, elevation: s.h)
                     // Ausserhalb der Kernzone ist die Gefahr in der Regel tiefer als die Regionalstufe.
                     let effective = (!bulletin.problems.isEmpty && !inCore) ? rating.level.lowered : rating.level
@@ -88,14 +110,29 @@ public struct AssessmentEngine: Sendable {
                     limit = Self.slopeLimit(level: effective, inCoreZone: inCore,
                                             subdivision: inCore ? rating.subdivision : nil)
                 }
-                if slope > Double(limit) { verdict = .avoid } else if slope > Double(limit) - cautionMargin { verdict = .caution }
+                if slope > Double(limit) {
+                    verdict = .avoid
+                    if let expected, slope > expected + Self.plausibilityMargin {
+                        // Für die SAC Schwierigkeit unüblich steil: eher Messfehler der schematischen Linie
+                        verdict = .caution
+                        uncertain = true
+                    } else if ratingLevel == .low {
+                        // Stufe 1: extremes Steilgelände mit Vorsicht, keine harte Grenze
+                        verdict = .caution
+                        extreme = true
+                    }
+                } else if slope > Double(limit) - cautionMargin {
+                    verdict = .caution
+                }
                 if let weather {
                     if weather.newSnow72hCm >= 30 && slope >= 30 { verdict = .avoid }
                     if verdict == .good, let a = s.aspect, a.isSunExposed, slope >= 28,
                        weather.maxFreezingLevelM > Double(s.h) { verdict = .caution }
                 }
                 samples.append(SampleAssessment(index: offset + i, verdict: verdict, slope: slope,
-                                                limit: limit, inCoreZone: inCore, level: level))
+                                                limit: limit, inCoreZone: inCore, level: level,
+                                                uncertain: uncertain, extreme: extreme,
+                                                nearSummit: s.h >= tour.summitAltitude - 100))
             }
             offset += part.count
         }
@@ -177,9 +214,17 @@ public struct AssessmentEngine: Sendable {
                 let aspect = all[steepest.index].aspect?.shortGerman ?? ""
                 let range = heights.min() == heights.max() ? "auf \(heights[0]) m" : "\(heights.min()!) bis \(heights.max()!) m"
                 let core = steepest.inCoreZone ? ", Kernzone" : ""
+                let summit = g.contains { $0.nearSummit } ? " Gipfelaufschwung, eventuell Skidepot." : ""
+                let deg = Int(steepest.slope.rounded())
+                if verdict == .caution && g.contains(where: { $0.uncertain }) {
+                    return Reason(verdict: verdict, text: "Unsichere Stelle \(range): berechnet bis \(deg)° \(aspect), für \(tour.difficulty ?? "diese Schwierigkeit") unüblich steil. Stelle auf der Karte prüfen.\(summit)")
+                }
+                if verdict == .caution && g.contains(where: { $0.extreme }) {
+                    return Reason(verdict: verdict, text: "Extremes Steilgelände \(range): bis \(deg)° \(aspect). Bei Stufe 1 einzeln begehen, Absturzgefahr beachten.\(summit)")
+                }
                 let what = verdict == .avoid ? "Kritischer Abschnitt" : "Heikler Abschnitt"
                 let limitText = steepest.limit == 0 ? "keine Touren" : "Grenze \(steepest.limit)°"
-                return Reason(verdict: verdict, text: "\(what) \(range): bis \(Int(steepest.slope.rounded()))° \(aspect)\(core), \(limitText).")
+                return Reason(verdict: verdict, text: "\(what) \(range): bis \(deg)° \(aspect)\(core), \(limitText).\(summit)")
             }
     }
 

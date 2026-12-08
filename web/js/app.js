@@ -1,6 +1,6 @@
 import * as C from './core.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 // Wetterpunkt pro Gebiet (Punktprognose Open Meteo)
 const AREA_WX = {
   'Stoos und Fronalpstock': { lat: 46.969, lon: 8.638, elevation: 1900, label: 'Fronalpstock 1900 m' },

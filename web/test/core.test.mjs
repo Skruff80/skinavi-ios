@@ -161,3 +161,30 @@ test('Kacheln für ein Gebiet', () => {
   assert.ok(t.length > 4 && t.length < 40);
   assert.ok(t.every((k) => k.z === 12 || k.z === 13));
 });
+
+test('SAC Erwartung', () => {
+  assert.equal(C.sacMaxSlope('WS-'), 35);
+  assert.equal(C.sacMaxSlope('ZS+'), 40);
+  assert.equal(C.sacMaxSlope('S-'), 45);
+  assert.equal(C.sacMaxSlope('SS'), 50);
+  assert.equal(C.sacMaxSlope(null), null);
+});
+
+test('Stufe 1: extremes Steilgelände ist gelb', () => {
+  const t = { ...tour([20, 45, 46, 45, 20], 'N', 2300), difficulty: 'S' };
+  const a = C.assess(t, bulletin(1), calm, now);
+  assert.equal(a.verdict, C.CAUTION);
+  assert.ok(a.reasons.some((r) => r.text.startsWith('Extremes Steilgelände')));
+});
+
+test('unplausibel steil für die SAC Schwierigkeit ist gelb mit Prüfhinweis', () => {
+  const t = { ...tour([20, 51, 51, 51, 20], 'N', 2300), difficulty: 'WS-' };
+  const a = C.assess(t, bulletin(2), calm, now);
+  assert.equal(a.verdict, C.CAUTION);
+  assert.ok(a.reasons.some((r) => r.text.includes('unüblich steil')));
+});
+
+test('plausibel steil bei Stufe 2 in der Kernzone bleibt rot', () => {
+  const t = { ...tour([20, 38, 38, 38, 20], 'N', 2300), difficulty: 'ZS' };
+  assert.equal(C.assess(t, bulletin(2), calm, now).verdict, C.AVOID);
+});

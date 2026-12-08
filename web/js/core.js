@@ -189,6 +189,19 @@ export function slopeLimit(level, inCore, subdivision) {
   return limit;
 }
 
+/**
+ * Grobe obere Neigung pro SAC Skitourenskala (L bis etwa 30°, WS 35°, ZS 40°, S 45°, SS 50°, AS 55°).
+ * Dient nur der Plausibilitätsprüfung der berechneten Neigung.
+ */
+export function sacMaxSlope(difficulty) {
+  const m = /^(L|WS|ZS|SS|S|AS|EX)/.exec(difficulty || '');
+  if (!m) return null;
+  return { L: 30, WS: 35, ZS: 40, S: 45, SS: 50, AS: 55, EX: 60 }[m[1]];
+}
+
+/** Ab so viel Grad über der SAC Erwartung gilt ein Wert als unsicher. */
+export const PLAUSIBILITY_MARGIN = 5;
+
 export function medianSmoothed(v) {
   if (v.length < 3) return v.slice();
   return v.map((x, i) => (i === 0 || i === v.length - 1 ? x : [v[i - 1], x, v[i + 1]].sort((a, b) => a - b)[1]));
@@ -196,25 +209,37 @@ export function medianSmoothed(v) {
 
 export function assess(tour, bulletin, weather, now = new Date(), cautionMargin = 3) {
   const samples = [];
+  const expected = sacMaxSlope(tour.difficulty);
   const reasons = [];
   let offset = 0;
   for (const part of tour.parts) {
     const sm = medianSmoothed(part.map((s) => s.slope));
     part.forEach((s, i) => {
       const slope = sm[i];
-      let verdict = GOOD, limit = 40, inCore = false, level = null;
+      let verdict = GOOD, limit = 40, inCore = false, level = null, ratingLevel = null;
+      let uncertain = false, extreme = false;
       if (bulletin) {
         const r = ratingAt(bulletin, s.h);
+        ratingLevel = r.level;
         inCore = inCoreZone(bulletin, s.aspect, s.h);
         level = bulletin.problems.length && !inCore ? Math.max(1, r.level - 1) : r.level;
         limit = slopeLimit(level, inCore, inCore ? r.subdivision : null);
       }
-      if (slope > limit) verdict = AVOID; else if (slope > limit - cautionMargin) verdict = CAUTION;
+      if (slope > limit) {
+        verdict = AVOID;
+        if (expected != null && slope > expected + PLAUSIBILITY_MARGIN) {
+          // Für die SAC Schwierigkeit unüblich steil: eher Messfehler der schematischen Linie, prüfen statt abraten
+          verdict = CAUTION; uncertain = true;
+        } else if (ratingLevel === 1) {
+          // Stufe 1: extremes Steilgelände mit Vorsicht, keine harte Grenze
+          verdict = CAUTION; extreme = true;
+        }
+      } else if (slope > limit - cautionMargin) verdict = CAUTION;
       if (weather) {
         if (weather.snow72 >= 30 && slope >= 30) verdict = AVOID;
         if (verdict === GOOD && s.aspect && SUNNY.has(s.aspect) && slope >= 28 && weather.freezing > s.h) verdict = CAUTION;
       }
-      samples.push({ index: offset + i, verdict, slope, limit, inCore, level });
+      samples.push({ index: offset + i, verdict, slope, limit, inCore, level, uncertain, extreme, nearSummit: s.h >= tour.summitAltitude - 100 });
     });
     offset += part.length;
   }
@@ -270,9 +295,16 @@ export function stretches(samples, tour) {
       const asp = ASPECT_DE[tour.samples[steep.index].aspect] || '';
       const lo = Math.min(...hs), hi = Math.max(...hs);
       const range = lo === hi ? `auf ${lo} m` : `${lo} bis ${hi} m`;
+      const summit = g.some((s) => s.nearSummit) ? ' Gipfelaufschwung, eventuell Skidepot.' : '';
+      if (verdict === CAUTION && g.some((s) => s.uncertain)) {
+        return { verdict, text: `Unsichere Stelle ${range}: berechnet bis ${Math.round(steep.slope)}° ${asp}, für ${tour.difficulty} unüblich steil. Stelle auf der Karte prüfen.${summit}` };
+      }
+      if (verdict === CAUTION && g.some((s) => s.extreme)) {
+        return { verdict, text: `Extremes Steilgelände ${range}: bis ${Math.round(steep.slope)}° ${asp}. Bei Stufe 1 einzeln begehen, Absturzgefahr beachten.${summit}` };
+      }
       const what = verdict === AVOID ? 'Kritischer Abschnitt' : 'Heikler Abschnitt';
       const limitText = steep.limit === 0 ? 'keine Touren' : `Grenze ${steep.limit}°`;
-      return { verdict, text: `${what} ${range}: bis ${Math.round(steep.slope)}° ${asp}${steep.inCore ? ', Kernzone' : ''}, ${limitText}.` };
+      return { verdict, text: `${what} ${range}: bis ${Math.round(steep.slope)}° ${asp}${steep.inCore ? ', Kernzone' : ''}, ${limitText}.${summit}` };
     });
 }
 

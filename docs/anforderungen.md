@@ -58,6 +58,13 @@ Pro Stichprobe (alle 60 m):
 
 Oberer Bereich einer Stufe: Grenze 2° tiefer. Über der Grenze rot, bis 3° darunter gelb.
 
+Ausnahmen von Rot (Entscheid 08.12.2026):
+
+* Stufe 1 (Regionalstufe «gering»): über 40° gelb mit dem Hinweis «Extremes Steilgelände, einzeln begehen, Absturzgefahr beachten». Begründung: Das Bulletin beschreibt bei Stufe 1 einzelne Gefahrenstellen im extremen Steilgelände, keine harte Grenze. Gilt nicht, wenn die Stufe nur ausserhalb der Kernzone auf 1 gesenkt wurde.
+* Plausibilität: Liegt die berechnete Neigung mehr als 5° über der Erwartung der SAC Schwierigkeit (L 30°, WS 35°, ZS 40°, S 45°, SS 50°, AS 55°), ist die Stelle gelb mit dem Hinweis «Unsichere Stelle, auf der Karte prüfen». Begründung: Die Routenlinie ist schematisch, solche Werte sind meist Gräben, Kanten oder Felsstufen neben der Spur. Bewusst gelb und nicht grün.
+* In den obersten 100 Höhenmetern unter dem Gipfel ergänzt die App «Gipfelaufschwung, eventuell Skidepot».
+* Wetterregeln (Neuschnee, Sturm, Sicht) können weiterhin rot ergeben.
+
 4. Wetter verschärft: mindestens 30 cm Neuschnee in 72 h macht Hänge ab 30° rot; besonnte Hänge ab 28° unter der Nullgradgrenze werden gelb (Nassschnee).
 
 Pro Tour zusätzlich: Sturmböen ab 70 km/h (rot ab 2000 m), Böen ab 45 km/h gelb, Neuschnee ab 20 cm gelb und ab 50 cm rot, Sicht unter 2 km gelb und unter 500 m rot bei steilen oder hohen Touren, fehlendes oder abgelaufenes Bulletin gelb.
@@ -72,7 +79,7 @@ Tagwahl: Für «morgen» prüft die Bewertung die Gültigkeit des Bulletins zum 
 
 ## Bekannte Schwächen
 
-* Die Neigung stammt aus dem Höhenmodell entlang der schematischen swisstopo Routenlinie. Die seitliche Messung korrigiert 93 von 2436 Stichproben. Bei Chaiserstock, Hagelstock von der Lidernenhütte und Lidernenhütte von Chäppeliberg bleiben Stellen über 50°, weil das Gelände dort auch 25 m neben der Linie so steil ist. Das sind vermutlich echte Steilstufen oder Gipfelaufschwünge. Offene Entscheidung: Soll Stufe 1 für Gelände über 40° gelb statt rot zeigen (Bulletin: «Gefahrenstellen im extremen Steilgelände»)?
+* Die Neigung stammt aus dem Höhenmodell entlang der schematischen swisstopo Routenlinie. Die seitliche Messung korrigiert 93 von 2436 Stichproben. Bei Chaiserstock, Hagelstock von der Lidernenhütte und Lidernenhütte von Chäppeliberg bleiben Stellen über 50°, weil das Gelände dort auch 25 m neben der Linie so steil ist. Das sind vermutlich echte Steilstufen oder Gipfelaufschwünge. Seit der Plausibilitätsprüfung erscheinen diese Stellen gelb mit Prüfhinweis statt rot.
 * Wetter kommt aus einem Prognosepunkt pro Gebiet (Fronalpstock 1900 m, Mythen 1700 m).
 * Touren über zwei Warnregionen werden der Region zugeordnet, in der die meisten Stichproben liegen.
 

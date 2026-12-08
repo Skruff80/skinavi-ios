@@ -234,3 +234,47 @@ final class PlanningTests: XCTestCase {
         XCTAssertEqual(entry.lengthM, 222.6, accuracy: 1)
     }
 }
+
+final class PlausibilityTests: XCTestCase {
+    let engine = AssessmentEngine()
+    let now = Date(timeIntervalSince1970: 1_796_731_000)
+    let calm = WeatherConditions(maxGustKmh: 20, newSnow72hCm: 0, minVisibilityM: 20_000, maxFreezingLevelM: 1000)
+
+    func tour(_ slopes: [Double], difficulty: String) -> Tour {
+        let samples = slopes.enumerated().map { i, s in
+            TourSample(lon: 8.6, lat: 47 + Double(i) * 0.0005, e: 2_691_000, n: 1_203_000 + Double(i) * 60, h: 2300, slope: s, aspect: .n)
+        }
+        return Tour(id: "t", summit: "T", summitAltitude: 2600, name: "T", difficulty: difficulty, parts: [samples])
+    }
+
+    func bulletin(_ level: DangerLevel) -> AvalancheBulletin {
+        AvalancheBulletin(regionID: "X", regionName: "X", validFrom: now.addingTimeInterval(-3600), validUntil: now.addingTimeInterval(3600),
+                          ratings: [DangerRating(level: level)],
+                          problems: [AvalancheProblem(type: .windSlab, aspects: [.n, .ne, .e], lowerBound: 2000)])
+    }
+
+    func testSacMaxSlope() {
+        XCTAssertEqual(AssessmentEngine.sacMaxSlope("WS-"), 35)
+        XCTAssertEqual(AssessmentEngine.sacMaxSlope("ZS+"), 40)
+        XCTAssertEqual(AssessmentEngine.sacMaxSlope("S-"), 45)
+        XCTAssertEqual(AssessmentEngine.sacMaxSlope("SS"), 50)
+        XCTAssertNil(AssessmentEngine.sacMaxSlope(nil))
+    }
+
+    func testLevelOneExtremeTerrainIsCaution() {
+        let a = engine.assess(tour: tour([20, 45, 46, 45, 20], difficulty: "S"), bulletin: bulletin(.low), weather: calm, at: now)
+        XCTAssertEqual(a.verdict, .caution)
+        XCTAssertTrue(a.reasons.contains { $0.text.hasPrefix("Extremes Steilgelände") })
+    }
+
+    func testImplausibleSlopeIsCautionWithHint() {
+        let a = engine.assess(tour: tour([20, 51, 51, 51, 20], difficulty: "WS-"), bulletin: bulletin(.moderate), weather: calm, at: now)
+        XCTAssertEqual(a.verdict, .caution)
+        XCTAssertTrue(a.reasons.contains { $0.text.contains("unüblich steil") })
+    }
+
+    func testPlausibleSteepAtModerateStaysAvoid() {
+        let a = engine.assess(tour: tour([20, 38, 38, 38, 20], difficulty: "ZS"), bulletin: bulletin(.moderate), weather: calm, at: now)
+        XCTAssertEqual(a.verdict, .avoid)
+    }
+}
