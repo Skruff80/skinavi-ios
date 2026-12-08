@@ -41,5 +41,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: web
-      - id: deployment
+      - id: first
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+      # GitHub findet das Paket gelegentlich nicht sofort: kurz warten und ein zweites Mal versuchen
+      - if: steps.first.outcome == 'failure'
+        run: sleep 45
+      - id: second
+        if: steps.first.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+      - id: deployment
+        run: echo "page_url=${{ steps.first.outputs.page_url || steps.second.outputs.page_url }}" >> "$GITHUB_OUTPUT"
