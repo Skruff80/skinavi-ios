@@ -1,12 +1,12 @@
 // Service Worker: App offline verfügbar, Kartenkacheln werden beim Anschauen gespeichert.
-const VERSION = 'skinavi-v3';
+const VERSION = 'skinavi-v4';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'js/core.js', 'manifest.webmanifest',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'data/tours.json',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 const TILE_CACHE = 'skinavi-tiles';
-const MAX_TILES = 3000;
+const MAX_TILES = 12000;
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

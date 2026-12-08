@@ -161,3 +161,33 @@ enum Fixtures {
         return try Data(contentsOf: url)
     }
 }
+
+final class StartAdviceTests: XCTestCase {
+    func testLatestStartBeforeWetSnow() throws {
+        let samples = [1500, 1650, 1800, 1900].enumerated().map { i, h in
+            TourSample(lon: 8.6, lat: 47 + Double(i) * 0.0005, e: 0, n: Double(i) * 60, h: h, slope: h == 1800 ? 31 : 20, aspect: .s)
+        }
+        let tour = Tour(id: "s", summit: "S", summitAltitude: 1900, name: "S", ascentTime: "02:00 h", parts: [samples])
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let hours = (0..<7).map { i in
+            HourValue(date: cal.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 5 + i))!, value: 1400 + Double(i) * 100)
+        }
+        let w = WeatherConditions(maxGustKmh: 10, newSnow72hCm: 0, minVisibilityM: 20_000, maxFreezingLevelM: 2000, freezingHours: hours)
+        let a = try XCTUnwrap(StartAdvisor.advice(tour: tour, weather: w))
+        XCTAssertEqual(a.height, 1800)
+        XCTAssertEqual(a.deadline, cal.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 9)))
+        XCTAssertTrue(a.text.contains("Start spätestens 07:30"), a.text)
+        XCTAssertEqual(a.verdict, .good)
+
+        let warm = WeatherConditions(maxGustKmh: 10, newSnow72hCm: 0, minVisibilityM: 20_000, maxFreezingLevelM: 3000,
+                                     freezingHours: hours.map { HourValue(date: $0.date, value: 2500) })
+        let early = try XCTUnwrap(StartAdvisor.advice(tour: tour, weather: warm))
+        XCTAssertEqual(early.verdict, .caution)
+        XCTAssertNil(early.latestStart)
+
+        var shady = tour
+        shady.parts = [samples.map { var s = $0; s.aspect = .n; return s }]
+        XCTAssertNil(StartAdvisor.advice(tour: shady, weather: w))
+    }
+}

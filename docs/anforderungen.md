@@ -30,6 +30,13 @@ Vor einer Veröffentlichung klären, ob dieser Unterschied für Nutzer genügt.
 | A11 | Eigenes Backend als Zwischenspeicher für Bulletin und Wetter | offen, vor Livegang Pflicht |
 | A12 | Web App (PWA) mit gleichem Funktionsumfang, installierbar über «Zum Home Bildschirm» | umgesetzt |
 | A13 | Web App offline: App, Tourendaten und angeschaute Kartenkacheln gespeichert, letztes Bulletin und Wetter als Rückfall | umgesetzt |
+| A14 | Neigung an Kanten korrigieren: seitliche Messung 25 m links und rechts | umgesetzt (Daten) |
+| A15 | Notfall: Koordinaten WGS84 und LV95, Anruf Rega 1414 und 112, Position teilen | umgesetzt (Web) |
+| A16 | Höhenprofil der Tour mit Ampelfarben | umgesetzt (Web) |
+| A17 | Bewertung für heute oder morgen, Startzeit Empfehlung gegen Nassschnee | umgesetzt (Web), Startzeit auch iOS |
+| A18 | Offline Paket pro Gebiet: Winterkarte und Hangneigung Zoom 11 bis 15 | umgesetzt (Web) |
+| A19 | Tourenbuch: Track, Beobachtungen, Notizen, GPX Export, nur lokal gespeichert | umgesetzt (Web) |
+| A20 | Funktionen A15, A16, A18, A19 und Tagwahl in der nativen App | offen |
 
 ## Bewertungsmodell
 
@@ -57,9 +64,15 @@ Pro Tour zusätzlich: Sturmböen ab 70 km/h (rot ab 2000 m), Böen ab 45 km/h ge
 
 Die Neigung wird über drei Stichproben mit dem Median geglättet, damit einzelne Felsstufen neben der Spur nicht dominieren.
 
+Seitliche Messung (beim Erzeugen der Daten): Ab 25° wird die Neigung zusätzlich 25 m links und rechts der Routenlinie gemessen. Nur wenn die Linie steiler ist als beide Seiten, gilt der Median der drei Werte, weil die Spur dann daneben durchführen kann. Auf Graten (Seiten steiler) und in gleichmässig steilen Hängen bleibt der Wert der Linie. Bewusst kein Minimum, damit steiles Gelände nicht schöngerechnet wird. Der ursprüngliche Wert steht als `slopeLine` in den Daten.
+
+Startzeit gegen Nassschnee: Höchste besonnte Stelle ab 28° der Tour bestimmen, dann die erste Stunde, in der die Nullgradgrenze darüber liegt. Spätester Start = diese Stunde minus Aufstiegszeit minus 30 Minuten. Liegt der späteste Start vor 05 Uhr oder ist die Nullgradgrenze schon frühmorgens darüber: gelb, Schattenhänge wählen oder verschieben.
+
+Tagwahl: Für «morgen» prüft die Bewertung die Gültigkeit des Bulletins zum Start des Tourenfensters. Vor 17 Uhr gibt es dafür noch kein Bulletin, die Ampel ist dann höchstens gelb und als Vorschau markiert.
+
 ## Bekannte Schwächen
 
-* Die Neigung stammt aus dem Höhenmodell entlang der swisstopo Routenlinie. Diese Linie ist schematisch. Wo sie neben Felsstufen verläuft, entstehen Werte über 50° (Chaiserstock, Hagelstock von der Lidernenhütte, Lidernenhütte von Chäppeliberg). Diese Touren erscheinen deshalb auch bei Stufe 1 rot. Abhilfe prüfen: Neigung als Minimum in einem seitlichen Puffer von 20 bis 30 m oder Abgleich mit den swisstopo Hangneigungsklassen.
+* Die Neigung stammt aus dem Höhenmodell entlang der schematischen swisstopo Routenlinie. Die seitliche Messung korrigiert 93 von 2436 Stichproben. Bei Chaiserstock, Hagelstock von der Lidernenhütte und Lidernenhütte von Chäppeliberg bleiben Stellen über 50°, weil das Gelände dort auch 25 m neben der Linie so steil ist. Das sind vermutlich echte Steilstufen oder Gipfelaufschwünge. Offene Entscheidung: Soll Stufe 1 für Gelände über 40° gelb statt rot zeigen (Bulletin: «Gefahrenstellen im extremen Steilgelände»)?
 * Wetter kommt aus einem Prognosepunkt pro Gebiet (Fronalpstock 1900 m, Mythen 1700 m).
 * Touren über zwei Warnregionen werden der Region zugeordnet, in der die meisten Stichproben liegen.
 

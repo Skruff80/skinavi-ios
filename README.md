@@ -2,7 +2,7 @@
 
 Web App und iOS App für Skitourengänger in den Gebieten Stoos und Fronalpstock sowie Mythen. Sie zeigt echte Skitourenrouten auf der swisstopo Winterkarte, bewertet jede Tour mit einer Ampel anhand von SLF Lawinenbulletin, Wetterprognose und Hangneigung und warnt während der Tour per Sprachansage vor kritischen Hängen.
 
-> **Privates Projekt.** SkiNavi ist ein privates Projekt ohne kommerzielle Absicht. Ich skruff80 besitze keine Rechte an den verwendeten Daten. Alle Rechte an Karten, Geländedaten, Skitourenrouten, Lawinenbulletin, Wetterdaten und Tourenbeschreibungen liegen bei den jeweiligen Anbietern (swisstopo, SLF, Open Meteo, SAC). Die Daten werden gemäss deren Nutzungsbedingungen mit Quellenangabe verwendet.
+> **Privates Projekt von skruff80.** Hinter der App steht kein kommerzieller Gedanke. Ich, skruff80, habe keinerlei Rechte an den Datenquellen dieser App. Alle Rechte an Karten, Geländedaten, Skitourenrouten, Lawinenbulletin, Wetterdaten und Tourenbeschreibungen liegen bei den jeweiligen Anbietern (swisstopo, SLF, Open Meteo, SAC). Die Daten werden gemäss deren Nutzungsbedingungen mit Quellenangabe verwendet.
 
 > Die Ampel ist eine Planungshilfe. Sie ersetzt weder das vollständige Lawinenbulletin noch die Beurteilung vor Ort, Ausbildung und Notfallausrüstung.
 
@@ -10,7 +10,7 @@ Web App und iOS App für Skitourengänger in den Gebieten Stoos und Fronalpstock
 
 | Ordner | Inhalt |
 |---|---|
-| `web/` | Web App (PWA) für das iPhone ohne Mac: Leaflet Karte, gleiche Bewertungslogik in `web/js/core.js`, Tests in `web/test/`. Wird über GitHub Pages veröffentlicht. |
+| `web/` | Web App (PWA) für das iPhone ohne Mac: Karte, Bulletin, Touren, Tourenbuch, Notfall, Höhenprofil, Startzeit Empfehlung, Tagwahl, Offline Paket. Gleiche Bewertungslogik in `web/js/core.js`, Tests in `web/test/`. Wird über GitHub Pages veröffentlicht. |
 | `SkiNaviCore/` | Swift Paket ohne UI: Datenmodelle, SLF CAAML Parser, Open Meteo, Bewertungslogik, Routenfortschritt. Mit Tests. |
 | `SkiNaviApp/` | SwiftUI App: Karte (MapKit mit swisstopo Kacheln), Tourenliste, Ampel, Navigation mit GPS oder Simulation. |
 | `data/tours.json` | 26 Skitouren (Stoos und Fronalpstock, Mythen) mit SLF Warnregion und Stichproben alle 60 m: Höhe, Hangneigung, Exposition. |

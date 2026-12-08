@@ -1,5 +1,16 @@
 import Foundation
 
+/// Ein Stundenwert einer Prognose.
+public struct HourValue: Sendable, Equatable {
+    public var date: Date
+    public var value: Double
+
+    public init(date: Date, value: Double) {
+        self.date = date
+        self.value = value
+    }
+}
+
 /// Für die Tourenbeurteilung verdichtete Wetterlage im Tourenzeitfenster.
 public struct WeatherConditions: Sendable, Equatable {
     /// Stärkste Böe im Zeitfenster (km/h).
@@ -10,12 +21,16 @@ public struct WeatherConditions: Sendable, Equatable {
     public var minVisibilityM: Double
     /// Höchste Nullgradgrenze im Zeitfenster (m ü. M.).
     public var maxFreezingLevelM: Double
+    /// Nullgradgrenze pro Stunde von 2 h vor bis 4 h nach dem Tourenfenster.
+    public var freezingHours: [HourValue]
 
-    public init(maxGustKmh: Double, newSnow72hCm: Double, minVisibilityM: Double, maxFreezingLevelM: Double) {
+    public init(maxGustKmh: Double, newSnow72hCm: Double, minVisibilityM: Double, maxFreezingLevelM: Double,
+                freezingHours: [HourValue] = []) {
         self.maxGustKmh = maxGustKmh
         self.newSnow72hCm = newSnow72hCm
         self.minVisibilityM = minVisibilityM
         self.maxFreezingLevelM = maxFreezingLevelM
+        self.freezingHours = freezingHours
     }
 }
 
@@ -47,10 +62,15 @@ public enum OpenMeteo {
         let times = r.hourly.time.map { f.date(from: $0) }
 
         var gust = 0.0, snow = 0.0, vis = Double.infinity, freeze = 0.0, any = false
+        var hours: [HourValue] = []
         let snowStart = tourWindow.start.addingTimeInterval(-72 * 3600)
+        let hoursFrom = tourWindow.start.addingTimeInterval(-2 * 3600), hoursTo = tourWindow.end.addingTimeInterval(4 * 3600)
         for (i, t) in times.enumerated() {
             guard let t else { continue }
             if t >= snowStart && t < tourWindow.start, let s = r.hourly.snowfall?[safe: i] ?? nil { snow += s }
+            if t >= hoursFrom && t <= hoursTo, let z = r.hourly.freezing_level_height?[safe: i] ?? nil {
+                hours.append(HourValue(date: t, value: z))
+            }
             guard tourWindow.contains(t) else { continue }
             any = true
             if let g = r.hourly.wind_gusts_10m?[safe: i] ?? nil { gust = max(gust, g) }
@@ -59,7 +79,7 @@ public enum OpenMeteo {
         }
         guard any else { throw ParseError.noData }
         return WeatherConditions(maxGustKmh: gust, newSnow72hCm: snow,
-                                 minVisibilityM: vis.isFinite ? vis : 50_000, maxFreezingLevelM: freeze)
+                                 minVisibilityM: vis.isFinite ? vis : 50_000, maxFreezingLevelM: freeze, freezingHours: hours)
     }
 
     struct Response: Decodable {

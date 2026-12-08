@@ -96,10 +96,14 @@ export function condenseWeather(json, start, end) {
   const h = json.hourly;
   const snowStart = start.getTime() - 72 * 3600e3;
   let gust = 0, snow = 0, vis = Infinity, freeze = 0, any = false;
+  const freezingHours = [];
   h.time.forEach((t, i) => {
     const ms = Date.parse(t.length === 16 ? `${t}:00Z` : t);
     if (Number.isNaN(ms)) return;
     if (ms >= snowStart && ms < start.getTime() && h.snowfall?.[i] != null) snow += h.snowfall[i];
+    if (ms >= start.getTime() - 2 * 3600e3 && ms <= end.getTime() + 4 * 3600e3 && h.freezing_level_height?.[i] != null) {
+      freezingHours.push({ t: ms, z: h.freezing_level_height[i] });
+    }
     if (ms < start.getTime() || ms > end.getTime()) return;
     any = true;
     if (h.wind_gusts_10m?.[i] != null) gust = Math.max(gust, h.wind_gusts_10m[i]);
@@ -107,16 +111,60 @@ export function condenseWeather(json, start, end) {
     if (h.freezing_level_height?.[i] != null) freeze = Math.max(freeze, h.freezing_level_height[i]);
   });
   if (!any) throw new Error('Keine Wetterdaten im Tourenfenster');
-  return { gust, snow72: Math.round(snow * 10) / 10, visibility: Number.isFinite(vis) ? vis : 50000, freezing: freeze };
+  return { gust, snow72: Math.round(snow * 10) / 10, visibility: Number.isFinite(vis) ? vis : 50000, freezing: freeze, freezingHours };
 }
 
-/** Heute 07 bis 14 Uhr, nach 14 Uhr der nächste Tag. */
-export function tourWindow(now = new Date()) {
+/**
+ * Tourenfenster 07 bis 14 Uhr. dayOffset 0 = heute, 1 = morgen.
+ * Ohne Angabe: heute, nach 14 Uhr morgen.
+ */
+export function tourWindow(now = new Date(), dayOffset = null) {
   const d = new Date(now);
-  if (d.getHours() >= 14) d.setDate(d.getDate() + 1);
+  const offset = dayOffset ?? (d.getHours() >= 14 ? 1 : 0);
+  d.setDate(d.getDate() + offset);
   const start = new Date(d); start.setHours(7, 0, 0, 0);
   const end = new Date(d); end.setHours(14, 0, 0, 0);
-  return { start, end };
+  return { start, end, dayOffset: offset };
+}
+
+const hhmm = (ms) => new Date(ms).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zurich' });
+
+/** "03:00 h" zu Stunden; ohne Angabe aus Höhenmetern (400 Hm pro Stunde). */
+export function ascentHours(tour) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(tour.ascentTime || '');
+  if (m) return Number(m[1]) + Number(m[2]) / 60;
+  return Math.max(0.5, (tour.ascent ?? (tour.highest - Math.min(...tour.samples.map((s) => s.h)))) / 400);
+}
+
+/**
+ * Startzeit gegen Nassschnee: Ab wann liegt die Nullgradgrenze über den besonnten Steilhängen (ab 28°)
+ * der Tour? Diese Hänge sollen bis dahin begangen sein. Spätester Start = Zeitpunkt minus Aufstieg minus 30 min.
+ */
+export function startAdvice(tour, weather) {
+  if (!weather?.freezingHours?.length) return null;
+  const sunny = tour.samples.filter((s) => s.aspect && SUNNY.has(s.aspect) && s.slope >= 28);
+  if (!sunny.length) return null;
+  const height = Math.max(...sunny.map((s) => s.h));
+  const hit = weather.freezingHours.find((x) => x.z >= height);
+  if (!hit) return null;
+  if (hit === weather.freezingHours[0]) {
+    return {
+      deadline: new Date(hit.t), latestStart: null, height, verdict: CAUTION,
+      text: `Nullgradgrenze liegt schon frühmorgens über ${height} m, den höchsten besonnten Steilhängen. Diese Hänge weichen früh auf: Tour mit Schattenhängen wählen oder verschieben.`,
+    };
+  }
+  const latest = hit.t - (ascentHours(tour) + 0.5) * 3600e3;
+  const localHour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Zurich' }).format(latest));
+  const early = localHour < 5;
+  const asc = ascentHours(tour);
+  const ascText = `${Math.floor(asc)}:${String(Math.round((asc % 1) * 60)).padStart(2, '0')} h`;
+  return {
+    deadline: new Date(hit.t), latestStart: new Date(latest), height,
+    verdict: early ? CAUTION : GOOD,
+    text: early
+      ? `Nullgradgrenze steigt um ${hhmm(hit.t)} über ${height} m, die höchsten besonnten Steilhänge. Mit ${ascText} Aufstieg kaum rechtzeitig machbar: Tour mit Schattenhängen wählen oder verschieben.`
+      : `Nullgradgrenze steigt um ${hhmm(hit.t)} über ${height} m, die höchsten besonnten Steilhänge. Start spätestens ${hhmm(latest)}, damit diese Hänge vorher hinter dir liegen.`,
+  };
 }
 
 // ---------- Touren ----------
@@ -173,7 +221,7 @@ export function assess(tour, bulletin, weather, now = new Date(), cautionMargin 
 
   if (bulletin) {
     if (maxRating(bulletin).level === 5) reasons.push({ verdict: AVOID, text: 'Gefahrenstufe 5 (sehr gross): auf Skitouren verzichten.' });
-    if (!isValid(bulletin, now)) reasons.push({ verdict: CAUTION, text: 'Das geladene Bulletin ist nicht mehr gültig. Aktuelles Bulletin laden.' });
+    if (!isValid(bulletin, now)) reasons.push({ verdict: CAUTION, text: 'Das geladene Bulletin gilt nicht für diesen Zeitpunkt. Aktuelles Bulletin laden, das neue erscheint täglich um 17 Uhr.' });
   } else {
     reasons.push({ verdict: CAUTION, text: 'Kein Lawinenbulletin geladen. Beurteilung nur nach Gelände.' });
   }
@@ -254,4 +302,31 @@ export function upcomingWarning(index, tour, assessment, lookahead = 150) {
     return { sample: a, distance: d };
   }
   return null;
+}
+
+// ---------- Koordinaten und Kacheln ----------
+
+/** WGS84 nach LV95 (Näherungsformel swisstopo, etwa 1 m genau). */
+export function wgs84ToLV95(lat, lon) {
+  const p = (lat * 3600 - 169028.66) / 10000;
+  const l = (lon * 3600 - 26782.5) / 10000;
+  const e = 2600072.37 + 211455.93 * l - 10938.51 * l * p - 0.36 * l * p * p - 44.54 * l ** 3;
+  const n = 1200147.07 + 308807.95 * p + 3745.25 * l * l + 76.63 * p * p - 194.56 * l * l * p + 119.79 * p ** 3;
+  return { e: Math.round(e), n: Math.round(n) };
+}
+
+/** Kachelnummern (Web Mercator) für ein Rechteck in WGS84. */
+export function tilesFor(bounds, zMin, zMax) {
+  const tx = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);
+  const ty = (lat, z) => {
+    const r = (lat * Math.PI) / 180;
+    return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z);
+  };
+  const out = [];
+  for (let z = zMin; z <= zMax; z++) {
+    for (let x = tx(bounds.west, z); x <= tx(bounds.east, z); x++) {
+      for (let y = ty(bounds.north, z); y <= ty(bounds.south, z); y++) out.push({ z, x, y });
+    }
+  }
+  return out;
 }

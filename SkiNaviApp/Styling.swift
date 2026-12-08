@@ -39,3 +39,7 @@ enum Brand {
     static let navy = Color(red: 0.06, green: 0.16, blue: 0.27)
     static let signal = Color(red: 1.0, green: 0.30, blue: 0.18)
 }
+
+enum AppInfo {
+    static let privateNotice = "SkiNavi ist ein privates Projekt von skruff80. Hinter der App steht kein kommerzieller Gedanke. Ich, skruff80, habe keinerlei Rechte an den Datenquellen dieser App. Alle Rechte an Karten, Geländedaten, Skitourenrouten, Lawinenbulletin, Wetterdaten und Tourenbeschreibungen liegen bei den jeweiligen Anbietern (swisstopo, SLF, Open Meteo, SAC). Die Daten werden gemäss deren Nutzungsbedingungen mit Quellenangabe verwendet."
+}

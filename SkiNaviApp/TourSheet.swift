@@ -20,6 +20,11 @@ struct TourSheet: View {
                                 Text(r.text).font(.subheadline)
                             }
                         }
+                        if let advice = StartAdvisor.advice(tour: tour, weather: model.weather(for: tour)) {
+                            Label(advice.text, systemImage: "clock")
+                                .font(.subheadline)
+                                .foregroundStyle(advice.verdict == .good ? Color.primary : Verdict.caution.color)
+                        }
                         stats(tour, a)
                         HStack {
                             Button {
@@ -67,6 +72,7 @@ struct TourSheet: View {
                 Section {
                     Text("Die Ampel ist eine Planungshilfe und ersetzt weder das vollständige Lawinenbulletin noch die Beurteilung vor Ort, Ausbildung und Notfallausrüstung (LVS, Schaufel, Sonde).")
                         .font(.footnote).foregroundStyle(.secondary)
+                    Text("\(AppInfo.privateNotice)").font(.footnote).foregroundStyle(.secondary)
                     Text(model.dataSource).font(.caption2).foregroundStyle(.secondary)
                 }
             }

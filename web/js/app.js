@@ -1,6 +1,6 @@
 import * as C from './core.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 // Wetterpunkt pro Gebiet (Punktprognose Open Meteo)
 const AREA_WX = {
   'Stoos und Fronalpstock': { lat: 46.969, lon: 8.638, elevation: 1900, label: 'Fronalpstock 1900 m' },
@@ -17,6 +17,8 @@ const st = {
   bulletins: new Map(), bulletinAt: null, bulletinErr: null,
   weather: new Map(), weatherAt: null, weatherErr: null,
   nav: null, voice: true,
+  day: null, // null = automatisch, 0 = heute, 1 = morgen
+  weatherRaw: new Map(),
 };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -63,8 +65,17 @@ async function loadTours() {
   st.sel = st.tours.find((t) => t.id === last)?.id ?? st.tours.find((t) => t.summit === 'Huser Stock')?.id ?? st.tours[0]?.id;
 }
 
+const win = () => C.tourWindow(new Date(), st.day);
+
+function computeWeather() {
+  const w = win();
+  st.weather.clear();
+  for (const [area, raw] of st.weatherRaw) {
+    try { st.weather.set(area, C.condenseWeather(raw, w.start, w.end)); } catch { /* keine Daten für diesen Tag */ }
+  }
+}
+
 async function loadConditions() {
-  const win = C.tourWindow();
   const regions = [...new Set(st.tours.map((t) => t.regionID).filter(Boolean))];
   await Promise.all([
     (async () => {
@@ -88,20 +99,23 @@ async function loadConditions() {
       try {
         const json = await (await fetch(C.openMeteoURL(p.lat, p.lon, p.elevation), { cache: 'no-store' })).json();
         store.set(key, { at: Date.now(), raw: json });
-        st.weather.set(area, C.condenseWeather(json, win.start, win.end)); st.weatherAt = new Date(); st.weatherErr = null;
+        st.weatherRaw.set(area, json); st.weatherAt = new Date(); st.weatherErr = null;
       } catch {
         const c = store.get(key);
-        try { st.weather.set(area, C.condenseWeather(c.raw, win.start, win.end)); st.weatherAt = new Date(c.at); st.weatherErr = 'offline, gespeicherter Stand'; } catch { st.weatherErr = 'Wetter nicht verfügbar'; }
+        if (c) { st.weatherRaw.set(area, c.raw); st.weatherAt = new Date(c.at); st.weatherErr = 'offline, gespeicherter Stand'; } else st.weatherErr = 'Wetter nicht verfügbar';
       }
     }),
   ]);
+  computeWeather();
   recompute();
   renderAll();
 }
 
 function recompute() {
   st.assess.clear();
-  for (const t of st.tours) st.assess.set(t.id, C.assess(t, st.bulletins.get(t.regionID) || null, st.weather.get(t.area) || null));
+  // Gültigkeit des Bulletins zum Start des gewählten Tourenfensters prüfen
+  const at = new Date(Math.max(Date.now(), win().start.getTime()));
+  for (const t of st.tours) st.assess.set(t.id, C.assess(t, st.bulletins.get(t.regionID) || null, st.weather.get(t.area) || null, at));
 }
 
 const selTour = () => st.tours.find((t) => t.id === st.sel);
@@ -113,8 +127,9 @@ const selWeather = () => st.weather.get(selTour()?.area) || null;
 let map, slopeLayer, allLayer, selLayer, meMarker;
 
 function initMap() {
-  map = L.map('map', { zoomControl: false, attributionControl: true, maxBounds: [[45.7, 5.8], [47.9, 10.6]] })
+  map = L.map('map', { zoomControl: false, attributionControl: false, maxBounds: [[45.7, 5.8], [47.9, 10.6]] })
     .setView([47.0, 8.69], 12);
+  L.control.attribution({ position: 'topright', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>' }).addTo(map);
   L.tileLayer(TILES.winter, { maxZoom: 18, attribution: '©swisstopo · SLF · Open Meteo' }).addTo(map);
   slopeLayer = L.tileLayer(TILES.slope, { maxZoom: 18, opacity: 0.45 });
   if (store.get('sn.slope') !== false) slopeLayer.addTo(map); else $('lySlope').checked = false;
@@ -199,7 +214,8 @@ function renderSheet() {
   if (!t) { $('sheetBody').innerHTML = '<p>Keine Touren geladen.</p>'; return; }
   const a = st.assess.get(t.id);
   const maxSlope = Math.round(Math.max(...a.samples.map((s) => s.slope)));
-  $('sheetBody').innerHTML = `
+  const adv = C.startAdvice(t, selWeather());
+  $('sheetBody').innerHTML = `${daySeg()}
     <div class="verdict v${a.verdict}">
       <h2>${C.VERDICT_DE[a.verdict]}: ${esc(t.summit)} ${t.summitAltitude} m</h2>
       <p class="sub">${esc(t.name)}${t.difficulty ? ` · ${esc(t.difficulty)}` : ''}</p>
@@ -209,6 +225,8 @@ function renderSheet() {
       <button class="btn primary" data-act="start">Tour starten</button>
       <button class="btn secondary" data-act="sim">Simulieren</button>
     </div>
+    ${adv ? `<div class="advice c${adv.verdict}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm.5-13H11v6l5.2 3.1.8-1.2-4.5-2.7V7Z"/></svg><span>${esc(adv.text)}</span></div>` : ''}
+    ${profileSVG(t, a)}
     <div class="kv">${stat(t.ascent ?? '–', 'Hm Aufstieg')}${stat(esc(t.ascentTime ?? '–'), 'Aufstieg')}${stat(`${maxSlope}°`, 'steilste Stelle')}${stat(`${(t.lengthM / 1000).toFixed(1)} km`, 'Länge')}</div>
     <ul class="reasons">${a.reasons.map((r) => `<li><span class="dot d${r.verdict}"></span><span>${esc(r.text)}</span></li>`).join('')}</ul>
     ${t.sacUrl ? `<a class="link" href="${esc(t.sacUrl)}" target="_blank" rel="noopener">Beschreibung im SAC Tourenportal ›</a>` : ''}
@@ -244,16 +262,52 @@ function weatherCard(area, w) {
 }
 
 function renderBulletin() {
-  const win = C.tourWindow();
+  const w0 = win();
   const first = selTour()?.regionID;
   const list = [...st.bulletins.values()].sort((a, b) => (b.regionID === first) - (a.regionID === first) || a.regionName.localeCompare(b.regionName));
-  let html = list.length ? list.map(bulletinCard).join('')
+  let html = daySeg();
+  html += list.length ? list.map(bulletinCard).join('')
     : `<div class="card"><h2>${esc(st.bulletinErr || 'Bulletin wird geladen …')}</h2><p class="small">Ohne Bulletin bewertet SkiNavi nur das Gelände.</p></div>`;
   html += `<p class="small">Lawinenbulletin: <a href="https://www.slf.ch/de/lawinenbulletin-und-schneesituation.html" target="_blank" rel="noopener">WSL Institut für Schnee und Lawinenforschung SLF</a>, CC BY 4.0${st.bulletinAt ? ` · Stand ${fmtTime(st.bulletinAt)}` : ''}${st.bulletinErr ? ` · ${esc(st.bulletinErr)}` : ''}</p>`;
-  html += `<h2 class="sect">Wetter im Tourenfenster ${fmtDate(win.start)}, ${fmtTime(win.start)} bis ${fmtTime(win.end)}</h2>`;
+  html += `<h2 class="sect">Wetter im Tourenfenster ${fmtDate(w0.start)}, ${fmtTime(w0.start)} bis ${fmtTime(w0.end)}</h2>`;
   html += st.areas.map((a) => weatherCard(a, st.weather.get(a))).join('');
   html += `<p class="small">Wetter: Open Meteo, CC BY 4.0${st.weatherErr ? ` · ${esc(st.weatherErr)}` : ''}</p>`;
   $('bulletinBody').innerHTML = html;
+}
+
+function daySeg() {
+  const d = win().dayOffset;
+  const note = d === 1 && Date.now() < new Date().setHours(17, 0, 0, 0) ? '<p class="small" style="margin:-4px 0 10px">Das Bulletin für morgen erscheint um 17 Uhr. Bis dahin gilt die Bewertung mit dem heutigen Bulletin nur als Vorschau.</p>' : '';
+  return `<div class="seg" role="group" aria-label="Tag"><button data-day="0" aria-pressed="${d === 0}">Heute</button><button data-day="1" aria-pressed="${d === 1}">Morgen</button></div>${note}`;
+}
+
+function setDay(d) {
+  st.day = d;
+  computeWeather();
+  recompute();
+  renderAll();
+}
+
+/** Höhenprofil mit Ampelfarben pro Abschnitt. */
+function profileSVG(t, a) {
+  const W = 320, H = 92, pad = 4, total = t.lengthM || 1;
+  const hs = t.samples.map((s) => s.h);
+  const lo = Math.min(...hs), hi = Math.max(...hs), span = Math.max(50, hi - lo);
+  const X = (i) => (pad + (t.cum[i] / total) * (W - 2 * pad)).toFixed(1);
+  const Y = (h) => (H - 16 - ((h - lo) / span) * (H - 30)).toFixed(1);
+  let area = `M${X(0)} ${H - 16}`;
+  t.samples.forEach((s, i) => { area += `L${X(i)} ${Y(s.h)}`; });
+  area += `L${X(t.samples.length - 1)} ${H - 16}Z`;
+  let lines = '';
+  for (let i = 1; i < t.samples.length; i++) {
+    if (t.cum[i] === t.cum[i - 1]) continue;
+    lines += `<path d="M${X(i - 1)} ${Y(t.samples[i - 1].h)}L${X(i)} ${Y(t.samples[i].h)}" stroke="${VCOL[a.samples[i].verdict]}" stroke-width="3.5" stroke-linecap="round"/>`;
+  }
+  return `<svg class="profile" viewBox="0 0 ${W} ${H}" role="img" aria-label="Höhenprofil von ${lo} bis ${hi} m">
+    <path d="${area}" fill="#eef2f5"/>${lines}
+    <text x="${pad}" y="11" font-size="10" fill="#5d6b78">${hi} m</text>
+    <text x="${pad}" y="${H - 3}" font-size="10" fill="#5d6b78">${lo} m</text>
+    <text x="${W - pad}" y="${H - 3}" font-size="10" fill="#5d6b78" text-anchor="end">${(total / 1000).toFixed(1)} km</text></svg>`;
 }
 
 function renderTours() {
@@ -265,7 +319,11 @@ function renderTours() {
   $('toursBody').innerHTML = st.areas.map((area) => {
     const list = st.tours.filter((t) => t.area === area)
       .sort((a, b) => st.assess.get(a.id).verdict - st.assess.get(b.id).verdict || a.summit.localeCompare(b.summit));
-    return `<h2 class="sect">${esc(area)} <span>${list.length} Touren</span></h2>${list.map(row).join('')}`;
+    const off = store.get(`sn.offline.${area}`);
+    return `<h2 class="sect">${esc(area)} <span>${list.length} Touren</span></h2>
+      <div class="offline"><span>${off ? `Offline gespeichert am ${fmtDate(new Date(off.at))}` : 'Karte für unterwegs ohne Netz speichern'}</span>
+      <button class="btn secondary" data-offline="${esc(area)}">${off ? 'Aktualisieren' : 'Speichern'}</button></div>
+      ${list.map(row).join('')}`;
   }).join('') + `<p class="small">${esc(st.source)}</p>`;
 }
 
@@ -303,6 +361,14 @@ function bind() {
     st.nav.speed = st.nav.speed >= 4 ? 1 : st.nav.speed * 2;
     e.target.textContent = `Tempo ${st.nav.speed}×`;
   });
+  for (const id of ['sheetBody', 'bulletinBody']) {
+    $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-day]'); if (b) setDay(Number(b.dataset.day)); });
+  }
+  $('toursBody').addEventListener('click', (e) => { const b = e.target.closest('[data-offline]'); if (b) saveOffline(b.dataset.offline, b); });
+  $('btnSOS').addEventListener('click', () => showSOS());
+  $('navSOS').addEventListener('click', () => showSOS());
+  $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal(); });
+  $('logBody').addEventListener('click', onLogClick);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.nav) requestWakeLock(); });
 }
 
@@ -348,7 +414,7 @@ function startNav(simulate) {
   const t = selTour();
   if (!t) return;
   const a = st.assess.get(t.id);
-  st.nav = { tour: t, a, simulate, idx: null, lastWarned: -1, offAnnounced: false, speed: 1, timer: null, watch: null, sim: 0 };
+  st.nav = { tour: t, a, simulate, idx: null, lastWarned: -1, offAnnounced: false, speed: 1, timer: null, watch: null, sim: 0, track: [], started: Date.now() };
   document.getElementById('app').classList.add('nav-on');
   $('sheet').hidden = true; $('topbar').hidden = true; $('layers').hidden = true;
   $('navBanner').hidden = false; $('navPanel').hidden = false; $('navSpeed').hidden = !simulate;
@@ -377,6 +443,7 @@ function startNav(simulate) {
 function stopNav() {
   const n = st.nav;
   if (!n) return;
+  if (n.track.length > 2) setTimeout(() => offerLog(n), 300);
   clearInterval(n.timer);
   if (n.watch != null) navigator.geolocation.clearWatch(n.watch);
   window.speechSynthesis?.cancel();
@@ -399,6 +466,9 @@ function onPosition(lat, lon, accuracy) {
   if (!p) return;
   n.idx = p.index;
   n.pos = p;
+  const lastPt = n.track[n.track.length - 1];
+  if (!lastPt || Math.hypot((lastPt[0] - lat) * 111320, (lastPt[1] - lon) * 75800) > 20) n.track.push([lat, lon, Math.round(t.samples[p.index].h), Date.now()]);
+  n.last = [lat, lon];
   setMe([lat, lon]);
   map.panTo([lat, lon], { animate: true });
   if (map.getZoom() < 15) map.setZoom(15);
@@ -414,6 +484,7 @@ function onPosition(lat, lon, accuracy) {
     const s = t.samples[w.sample.index];
     const dir = s.aspect ? `, ${C.ASPECT_SPOKEN[s.aspect]}` : '';
     const dist = w.distance < 30 ? 'Jetzt' : `In ${Math.round(w.distance / 10) * 10} Metern`;
+    if (navigator.vibrate) navigator.vibrate(w.sample.verdict === C.AVOID ? [300, 150, 300] : 200);
     say(w.sample.verdict === C.AVOID
       ? `Achtung. ${dist} kritischer Hang, ${Math.round(w.sample.slope)} Grad${dir}. Gemäss Bulletin meiden oder umkehren.`
       : `Vorsicht. ${dist} steiler Hang, ${Math.round(w.sample.slope)} Grad${dir}. Einzeln gehen, Abstände einhalten.`);
@@ -447,6 +518,138 @@ function renderNav() {
   $('navStats').innerHTML = `${stat(s ? `${s.h} m` : '–', 'Höhe')}${stat(s ? Math.max(0, t.summitAltitude - s.h) : '–', 'Hm bis Gipfel')}${stat(esc(t.difficulty ?? '–'), 'SAC')}`;
 }
 
+// ---------- Modal ----------
+
+function openModal(html) { $('modalBox').innerHTML = html; $('modal').hidden = false; }
+function closeModal() { $('modal').hidden = true; $('modalBox').innerHTML = ''; }
+
+// ---------- Notfall ----------
+
+function showSOS() {
+  const render = (lat, lon, acc) => {
+    const has = lat != null;
+    const lv = has ? C.wgs84ToLV95(lat, lon) : null;
+    const text = has ? `Notfall Skitour. Position: ${lat.toFixed(5)}, ${lon.toFixed(5)} (LV95 ${lv.e} / ${lv.n})${acc ? `, Genauigkeit ${Math.round(acc)} m` : ''}. https://map.geo.admin.ch/?lang=de&center=${lv.e},${lv.n}&z=10&crosshair=marker` : '';
+    openModal(`<h2>Notfall</h2>
+      <div class="coords">${has ? `${lat.toFixed(5)} N, ${lon.toFixed(5)} O<br>LV95 ${lv.e} / ${lv.n}${acc ? `<br><span class="small">Genauigkeit ${Math.round(acc)} m</span>` : ''}` : 'Position wird bestimmt …'}</div>
+      <div class="stack">
+        <a class="btn call" href="tel:1414">Rega anrufen: 1414</a>
+        <a class="btn call" href="tel:112">Notruf 112</a>
+        ${has ? '<button class="btn light" id="sosShare">Position teilen</button>' : ''}
+        <button class="btn light" data-close>Schliessen</button>
+      </div>
+      <p class="small" style="margin-top:10px">Ruhig bleiben, Unfallort sichern, Verschüttete sofort mit LVS suchen. Ohne Netz: Notruf 112 versuchen, er nutzt jedes verfügbare Netz.</p>`);
+    $('sosShare')?.addEventListener('click', async () => {
+      try { if (navigator.share) { await navigator.share({ text }); return; } } catch { return; }
+      location.href = `sms:?&body=${encodeURIComponent(text)}`;
+    });
+  };
+  const n = st.nav;
+  if (n?.last) render(n.last[0], n.last[1], null); else render(null);
+  navigator.geolocation?.getCurrentPosition(
+    (p) => { if (!$('modal').hidden) render(p.coords.latitude, p.coords.longitude, p.coords.accuracy); },
+    () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
+  );
+}
+
+// ---------- Offline Paket ----------
+
+async function saveOffline(area, btn) {
+  const tours = st.tours.filter((t) => t.area === area);
+  const pts = tours.flatMap((t) => t.samples);
+  const pad = 0.01;
+  const b = { west: Math.min(...pts.map((p) => p.lon)) - pad, east: Math.max(...pts.map((p) => p.lon)) + pad,
+    south: Math.min(...pts.map((p) => p.lat)) - pad, north: Math.max(...pts.map((p) => p.lat)) + pad };
+  const tiles = C.tilesFor(b, 11, 15);
+  const urls = tiles.flatMap(({ z, x, y }) => [TILES.winter, TILES.slope].map((u) => u.replace('{z}', z).replace('{x}', x).replace('{y}', y)));
+  if (!('caches' in window)) { btn.textContent = 'Nicht möglich'; return; }
+  const cache = await caches.open('skinavi-tiles');
+  let done = 0, failed = 0;
+  btn.disabled = true;
+  const queue = [...urls];
+  const worker = async () => {
+    while (queue.length) {
+      const u = queue.shift();
+      try {
+        if (!(await cache.match(u))) {
+          const res = await fetch(u, { mode: 'no-cors' });
+          await cache.put(u, res);
+        }
+      } catch { failed++; }
+      done++;
+      if (done % 10 === 0 || done === urls.length) btn.textContent = `${Math.round((done / urls.length) * 100)} %`;
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  store.set(`sn.offline.${area}`, { at: Date.now(), tiles: urls.length, failed });
+  btn.disabled = false;
+  renderTours();
+}
+
+// ---------- Tourenbuch ----------
+
+const OBS = ['Wummgeräusche', 'Risse in der Schneedecke', 'Frische Lawinen', 'Triebschnee', 'Nassschnee', 'Gute Verhältnisse'];
+const logList = () => store.get('sn.log') || [];
+
+function trackLength(tr) {
+  let d = 0;
+  for (let i = 1; i < tr.length; i++) d += Math.hypot((tr[i][0] - tr[i - 1][0]) * 111320, (tr[i][1] - tr[i - 1][1]) * 75800);
+  return d;
+}
+
+function offerLog(n) {
+  const mins = Math.round((Date.now() - n.started) / 60000);
+  openModal(`<h2>Ins Tourenbuch?</h2>
+    <p>${esc(n.tour.summit)}${n.simulate ? ' (Simulation)' : ''} · ${(trackLength(n.track) / 1000).toFixed(1)} km · ${mins} min</p>
+    <p class="small">Was hast du beobachtet?</p>
+    <div class="checks">${OBS.map((o, i) => `<label><input type="checkbox" value="${i}">${o}</label>`).join('')}</div>
+    <textarea id="logNote" placeholder="Notizen, zum Beispiel Schneequalität oder Spuranlage"></textarea>
+    <div class="btnrow"><button class="btn light" data-close>Verwerfen</button><button class="btn primary" id="logSave">Speichern</button></div>`);
+  $('logSave').addEventListener('click', () => {
+    const obs = [...$('modalBox').querySelectorAll('.checks input:checked')].map((c) => OBS[Number(c.value)]);
+    const list = logList();
+    list.unshift({ id: String(Date.now()), tourId: n.tour.id, summit: n.tour.summit, name: n.tour.name, sim: n.simulate,
+      date: n.started, mins, track: n.track, obs, note: $('logNote').value.trim(), verdict: n.a.verdict });
+    store.set('sn.log', list.slice(0, 100));
+    closeModal();
+    renderLog();
+  });
+}
+
+function renderLog() {
+  const list = logList();
+  $('logBody').innerHTML = list.length ? list.map((e) => `<div class="card logentry">
+      <h3>${esc(e.summit)}${e.sim ? ' · Simulation' : ''}</h3>
+      <div class="meta">${fmtDate(new Date(e.date))} ${new Date(e.date).getFullYear()}, ${fmtTime(new Date(e.date))} · ${(trackLength(e.track) / 1000).toFixed(1)} km · ${e.mins} min · Ampel ${C.VERDICT_DE[e.verdict]}</div>
+      <div class="small">${esc(e.name)}</div>
+      ${e.obs.length ? `<div class="tags">${e.obs.map((o) => `<span>${esc(o)}</span>`).join('')}</div>` : ''}
+      ${e.note ? `<p class="pre">${esc(e.note)}</p>` : ''}
+      <div class="rowbtns"><button class="btn secondary" data-gpx="${esc(e.id)}">GPX speichern</button><button class="btn light" data-del="${esc(e.id)}">Löschen</button></div>
+    </div>`).join('')
+    : '<div class="card"><h2>Noch keine Einträge</h2><p>Nach jeder Tour (oder Simulation) kannst du den Track mit deinen Beobachtungen speichern. Die Einträge bleiben nur auf diesem Gerät.</p></div>';
+}
+
+function onLogClick(e) {
+  const del = e.target.closest('[data-del]');
+  if (del) {
+    store.set('sn.log', logList().filter((x) => x.id !== del.dataset.del));
+    renderLog();
+    return;
+  }
+  const g = e.target.closest('[data-gpx]');
+  if (!g) return;
+  const entry = logList().find((x) => x.id === g.dataset.gpx);
+  if (!entry) return;
+  const pts = entry.track.map(([la, lo, h, t]) => `<trkpt lat="${la.toFixed(6)}" lon="${lo.toFixed(6)}"><ele>${h}</ele><time>${new Date(t).toISOString()}</time></trkpt>`).join('');
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="SkiNavi" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(entry.summit)}</name><trkseg>${pts}</trkseg></trk></gpx>`;
+  const url = URL.createObjectURL(new Blob([gpx], { type: 'application/gpx+xml' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `SkiNavi ${entry.summit} ${new Date(entry.date).toISOString().slice(0, 10)}.gpx`.replace(/[^\p{L}\p{N} ._-]/gu, '');
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
 // ---------- Start ----------
 
 async function main() {
@@ -456,6 +659,7 @@ async function main() {
   try { await loadTours(); } catch { $('sheetBody').innerHTML = '<p>Tourendaten konnten nicht geladen werden.</p>'; }
   recompute();
   renderAll();
+  renderLog();
   loadConditions();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }

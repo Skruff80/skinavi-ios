@@ -4,6 +4,10 @@
 1. Skitourenrouten der Ebene ch.swisstopo-karto.skitouren (swisstopo, OGD) in den Gebieten AREAS
 2. Alle ~SAMPLE m eine Stichprobe entlang der Route
 3. Hangneigung und Exposition aus Höhenwerten im Abstand +-D m (Höhendienst api3.geo.admin.ch)
+   Die swisstopo Routenlinie ist schematisch. Ab LATERAL_FROM Grad wird die Neigung zusätzlich
+   LATERAL m links und rechts der Linie gemessen. Ist die Linie steiler als beide Seiten, gilt der
+   Median der drei Werte (die Spur kann daneben durch). Sonst bleibt der Wert der Linie, damit Grate
+   nicht steiler werden und gleichmässig steile Hänge steil bleiben.
 4. SLF Warnregion pro Tour aus den Regionsumrissen des Bulletins (aws.slf.ch, CC BY 4.0)
 
 Aufruf: python3 tools/build_tour_data.py  (Cache in tools/.cache/heights.json)
@@ -18,6 +22,7 @@ AREAS = [
 ]
 REGIONS_URL = "https://aws.slf.ch/api/bulletin/caaml/de/geojson"
 SAMPLE, D = 60.0, 20.0
+LATERAL, LATERAL_FROM = 25.0, 25.0
 API = "https://api3.geo.admin.ch/rest/services"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, ".cache", "heights.json")
@@ -35,6 +40,21 @@ def lv95_to_wgs84(e, n):
     return round(lon * 100 / 36, 6), round(lat * 100 / 36, 6)
 
 ASPECTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]  # SLF / CAAML Codes
+
+def fetch_heights(cache, points):
+    todo = [p for p in points if f"{p[0]},{p[1]}" not in cache]
+    print(len(points), "Höhenpunkte,", len(todo), "neu", file=sys.stderr)
+
+    def h(p):
+        return p, float(get(f"{API}/height?easting={p[0]}&northing={p[1]}&sr=2056")["height"])
+    with ThreadPoolExecutor(6) as ex:
+        for i, (p, v) in enumerate(ex.map(h, todo)):
+            cache[f"{p[0]},{p[1]}"] = v
+            if i % 1000 == 0:
+                print(" ", i, file=sys.stderr)
+    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+    json.dump(cache, open(CACHE, "w"))
+
 
 def load_regions():
     """SLF Warnregionen als {regionID: {name, polys}} (WGS84)."""
@@ -103,19 +123,34 @@ def main():
                 for dx, dy in ((0, 0), (D, 0), (-D, 0), (0, D), (0, -D)):
                     need.add((round(x + dx, 1), round(y + dy, 1)))
     cache = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
-    todo = [p for p in need if f"{p[0]},{p[1]}" not in cache]
-    print(len(need), "Höhenpunkte,", len(todo), "neu", file=sys.stderr)
-
-    def h(p):
-        return p, float(get(f"{API}/height?easting={p[0]}&northing={p[1]}&sr=2056")["height"])
-    with ThreadPoolExecutor(6) as ex:
-        for i, (p, v) in enumerate(ex.map(h, todo)):
-            cache[f"{p[0]},{p[1]}"] = v
-            if i % 500 == 0:
-                print(" ", i, file=sys.stderr)
-    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-    json.dump(cache, open(CACHE, "w"))
+    fetch_heights(cache, need)
     H = lambda x, y: cache[f"{round(x, 1)},{round(y, 1)}"]
+
+    def slope_aspect(x, y):
+        dzdx = (H(x + D, y) - H(x - D, y)) / (2 * D)
+        dzdy = (H(x, y + D) - H(x, y - D)) / (2 * D)
+        slope = math.degrees(math.atan(math.hypot(dzdx, dzdy)))
+        az = (math.degrees(math.atan2(-dzdx, -dzdy)) + 360) % 360
+        return slope, az
+
+    # Seitliche Messpunkte für steile Stellen
+    lateral = {}
+    need2 = set()
+    for _, _, parts in tours:
+        for part in parts:
+            for i, (x, y) in enumerate(part):
+                if slope_aspect(x, y)[0] < LATERAL_FROM:
+                    continue
+                a, b = part[max(0, i - 1)], part[min(len(part) - 1, i + 1)]
+                dx, dy = b[0] - a[0], b[1] - a[1]
+                norm = math.hypot(dx, dy) or 1
+                px, py = -dy / norm * LATERAL, dx / norm * LATERAL
+                pts = [(round(x + px, 1), round(y + py, 1)), (round(x - px, 1), round(y - py, 1))]
+                lateral[(x, y)] = pts
+                for qx, qy in pts:
+                    for ox, oy in ((D, 0), (-D, 0), (0, D), (0, -D)):
+                        need2.add((round(qx + ox, 1), round(qy + oy, 1)))
+    fetch_heights(cache, need2)
 
     out = []
     for area, f, parts in tours:
@@ -124,13 +159,16 @@ def main():
         for part in parts:
             seg = []
             for x, y in part:
-                dzdx = (H(x + D, y) - H(x - D, y)) / (2 * D)
-                dzdy = (H(x, y + D) - H(x, y - D)) / (2 * D)
-                slope = math.degrees(math.atan(math.hypot(dzdx, dzdy)))
                 # Exposition = Richtung, in die der Hang abfällt (Azimut, Norden = 0)
-                az = (math.degrees(math.atan2(-dzdx, -dzdy)) + 360) % 360
+                route_slope, az = slope_aspect(x, y)
+                slope = route_slope
+                if (x, y) in lateral:
+                    # Nur korrigieren, wenn die Linie steiler ist als beide Seiten (Linie schneidet eine Kante).
+                    # Auf Graten (Seiten steiler) und in gleichmässig steilen Hängen bleibt der Wert der Linie.
+                    slope = min(route_slope, sorted([route_slope] + [slope_aspect(qx, qy)[0] for qx, qy in lateral[(x, y)]])[1])
                 lon, lat = lv95_to_wgs84(x, y)
                 seg.append({"lon": lon, "lat": lat, "e": x, "n": y, "h": round(H(x, y)), "slope": round(slope, 1),
+                            "slopeLine": round(route_slope, 1),
                             "aspect": ASPECTS[int((az + 22.5) // 45) % 8] if slope >= 5 else None})
             samples.append(seg)
         votes = {}
@@ -151,7 +189,7 @@ def main():
     out.sort(key=lambda t: (t["area"], t["summit"], t["name"]))
     meta = {"source": "Skitourenrouten und Höhenmodell: ©swisstopo (OGD); Warnregionen: SLF (CC BY 4.0); Tourenbeschreibung: SAC Tourenportal",
             "areas": [a["name"] for a in AREAS],
-            "sampleSpacingM": SAMPLE, "slopeBaselineM": 2 * D}
+            "sampleSpacingM": SAMPLE, "slopeBaselineM": 2 * D, "lateralOffsetM": LATERAL, "lateralFromDeg": LATERAL_FROM}
     json.dump({"meta": meta, "tours": out}, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
     print("geschrieben:", OUT, file=sys.stderr)
 

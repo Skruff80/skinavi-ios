@@ -26,6 +26,7 @@
     </div>
     <div class="mapctl">
       <button class="fab" id="btnLayers" aria-label="Kartenebenen"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5Zm-7.6 8.4L2 12.6 12 18l10-5.4-2.4-1.2L12 15.5l-7.6-4.1Zm0 4.6L2 17.2 12 22l10-4.8-2.4-1.2L12 20.1 4.4 16Z"/></svg></button>
+      <button class="fab sos" id="btnSOS" aria-label="Notfall">SOS</button>
       <button class="fab" id="btnLocate" aria-label="Eigene Position"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm9 3h-2.1A7 7 0 0 0 13 5.1V3h-2v2.1A7 7 0 0 0 5.1 11H3v2h2.1a7 7 0 0 0 5.9 5.9V21h2v-2.1a7 7 0 0 0 5.9-5.9H21v-2Zm-9 6a5 5 0 1 1 0-10 5 5 0 0 1 0 10Z"/></svg></button>
     </div>
     <div class="layers" id="layers" hidden>
@@ -46,6 +47,7 @@
         <button class="btn danger" id="navStop">Beenden</button>
         <button class="btn ghost" id="navVoice" aria-pressed="true">Ton an</button>
         <button class="btn ghost" id="navSpeed" hidden>Tempo 1×</button>
+        <button class="btn sosbtn" id="navSOS" aria-label="Notfall">SOS</button>
       </div>
     </div>
   </section>
@@ -62,10 +64,20 @@
     <div id="toursBody" class="pagebody"></div>
   </section>
 
+  <!-- Tourenbuch -->
+  <section id="view-log" class="view page" aria-label="Tourenbuch">
+    <header class="pagehead"><h1>Tourenbuch</h1></header>
+    <div id="logBody" class="pagebody"></div>
+  </section>
+
   <!-- Info -->
   <section id="view-info" class="view page" aria-label="Info">
     <header class="pagehead"><h1>Info</h1></header>
     <div class="pagebody">
+      <div class="card notice">
+        <h2>Privates Projekt von skruff80</h2>
+        <p>SkiNavi ist ein privates Projekt von skruff80. Hinter der App steht kein kommerzieller Gedanke. Ich, skruff80, habe keinerlei Rechte an den Datenquellen dieser App. Alle Rechte an Karten, Geländedaten, Skitourenrouten, Lawinenbulletin, Wetterdaten und Tourenbeschreibungen liegen bei den jeweiligen Anbietern (swisstopo, SLF, Open Meteo, SAC). Die Daten werden gemäss deren Nutzungsbedingungen mit Quellenangabe verwendet.</p>
+      </div>
       <div class="card">
         <h2>So entsteht die Ampel</h2>
         <p>Jeder Abschnitt der Route (alle 60 m) hat Neigung, Exposition und Höhe aus dem swisstopo Höhenmodell. Liegt er in der Kernzone des Bulletins, gilt eine strengere Neigungsgrenze. Wetter verschärft das Urteil: Sturm, viel Neuschnee, schlechte Sicht und Wärme an besonnten Steilhängen.</p>
@@ -76,10 +88,6 @@
       <div class="card warn">
         <h2>Wichtig</h2>
         <p>Die Ampel ist eine Planungshilfe. Sie ersetzt weder das vollständige Lawinenbulletin noch die Beurteilung vor Ort, Ausbildung und Notfallausrüstung (LVS, Schaufel, Sonde). SkiNavi ist kein Angebot des SLF.</p>
-      </div>
-      <div class="card">
-        <h2>Privates Projekt</h2>
-        <p>SkiNavi ist ein privates Projekt ohne kommerzielle Absicht. Ich besitze keine Rechte an den verwendeten Daten. Alle Rechte an Karten, Geländedaten, Skitourenrouten, Lawinenbulletin, Wetterdaten und Tourenbeschreibungen liegen bei den unten genannten Anbietern. Die Daten werden gemäss deren Nutzungsbedingungen mit Quellenangabe angezeigt.</p>
       </div>
       <div class="card">
         <h2>Datenquellen</h2>
@@ -101,8 +109,10 @@
     <button data-tab="map" aria-current="page"><svg viewBox="0 0 24 24"><path d="m15 5-6-2-6 2v16l6-2 6 2 6-2V3l-6 2Zm0 14-6-2V5l6 2v12Z"/></svg>Karte</button>
     <button data-tab="bulletin"><svg viewBox="0 0 24 24"><path d="M12 2 1 21h22L12 2Zm1 15h-2v-2h2v2Zm0-4h-2V9h2v4Z"/></svg>Bulletin</button>
     <button data-tab="tours"><svg viewBox="0 0 24 24"><path d="M3 5h18v2H3V5Zm0 6h18v2H3v-2Zm0 6h18v2H3v-2Z"/></svg>Touren</button>
+    <button data-tab="log"><svg viewBox="0 0 24 24"><path d="M6 2h11a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm1 4v2h9V6H7Zm0 4v2h9v-2H7Zm0 4v2h6v-2H7Z"/></svg>Buch</button>
     <button data-tab="info"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 15h-2v-6h2v6Zm0-8h-2V7h2v2Z"/></svg>Info</button>
   </nav>
+  <div class="modal" id="modal" hidden><div class="modalbox" role="dialog" aria-modal="true" id="modalBox"></div></div>
 </div>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script type="module" src="js/app.js"></script>

@@ -98,7 +98,7 @@ test('Open Meteo Fenster', () => {
     wind_gusts_10m: [10, 80, 30, 55, 40, 99], snowfall: [5, 7, 0, 1, 0, 20], visibility: [24000, 1000, 20000, 800, 15000, 100],
     freezing_level_height: [1500, 1400, 1800, 2100, 2600, 900] } };
   const w = C.condenseWeather(json, new Date('2026-12-08T06:00:00Z'), new Date('2026-12-08T13:00:00Z'));
-  assert.deepEqual(w, { gust: 55, snow72: 12, visibility: 800, freezing: 2600 });
+  assert.deepEqual({ ...w, freezingHours: undefined }, { gust: 55, snow72: 12, visibility: 800, freezing: 2600, freezingHours: undefined });
 });
 
 test('Position auf der Route und Warnung voraus', () => {
@@ -123,4 +123,41 @@ test('Tourendaten: jede Tour hat Gebiet und SLF Region', () => {
     assert.match(t.regionID, /^CH-\d{4}$/, t.summit);
     assert.ok(C.prepareTour(t).samples.length > 5);
   }
+});
+
+test('Tourenfenster heute und morgen', () => {
+  const morning = new Date(2026, 11, 8, 9, 0);
+  assert.equal(C.tourWindow(morning).start.getDate(), 8);
+  assert.equal(C.tourWindow(morning, 1).start.getDate(), 9);
+  assert.equal(C.tourWindow(new Date(2026, 11, 8, 15, 0)).dayOffset, 1);
+});
+
+test('Startzeit gegen Nassschnee', () => {
+  const t = C.prepareTour({ id: 's', summit: 'S', summitAltitude: 1900, name: 'S', ascentTime: '02:00 h',
+    parts: [[1500, 1650, 1800, 1900].map((h, i) => ({ lon: 8.6, lat: 47 + i * 0.0005, e: 0, n: i * 60, h, slope: h === 1800 ? 31 : 20, aspect: 'S' }))] });
+  const hours = [5, 6, 7, 8, 9, 10, 11].map((utc, i) => ({ t: Date.UTC(2026, 11, 8, utc), z: 1400 + i * 100 }));
+  const a = C.startAdvice(t, { freezingHours: hours });
+  assert.equal(a.height, 1800);
+  assert.equal(a.deadline.getTime(), Date.UTC(2026, 11, 8, 9)); // 10:00 Ortszeit
+  assert.match(a.text, /Start spätestens 07:30/);
+  assert.equal(a.verdict, C.GOOD);
+  const early = C.startAdvice(t, { freezingHours: hours.map((x) => ({ ...x, z: 2500 })) });
+  assert.equal(early.verdict, C.CAUTION);
+  assert.equal(early.latestStart, null);
+  assert.equal(C.startAdvice({ ...t, samples: t.samples.map((s) => ({ ...s, aspect: 'N' })) }, { freezingHours: hours }), null);
+  const json = { hourly: { time: ['2026-12-08T04:00', '2026-12-08T06:00', '2026-12-08T12:00'], wind_gusts_10m: [1, 1, 1], snowfall: [0, 0, 0], visibility: [9e3, 9e3, 9e3], freezing_level_height: [1000, 1200, 2000] } };
+  const w = C.condenseWeather(json, new Date('2026-12-08T06:00:00Z'), new Date('2026-12-08T13:00:00Z'));
+  assert.deepEqual(w.freezingHours.map((x) => x.z), [1000, 1200, 2000]);
+});
+
+test('WGS84 nach LV95 passt zu den Tourendaten', () => {
+  const s = fx('tours-stoos.json').tours[0].parts[0][5];
+  const c = C.wgs84ToLV95(s.lat, s.lon);
+  assert.ok(Math.abs(c.e - s.e) < 3 && Math.abs(c.n - s.n) < 3, `${c.e} ${c.n} gegen ${s.e} ${s.n}`);
+});
+
+test('Kacheln für ein Gebiet', () => {
+  const t = C.tilesFor({ west: 8.6, east: 8.7, north: 47.05, south: 46.95 }, 12, 13);
+  assert.ok(t.length > 4 && t.length < 40);
+  assert.ok(t.every((k) => k.z === 12 || k.z === 13));
 });

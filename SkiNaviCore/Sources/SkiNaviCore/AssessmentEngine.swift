@@ -106,7 +106,7 @@ public struct AssessmentEngine: Sendable {
                 reasons.append(Reason(verdict: .avoid, text: "Gefahrenstufe 5 (sehr gross): auf Skitouren verzichten."))
             }
             if !bulletin.isValid(at: date) {
-                reasons.append(Reason(verdict: .caution, text: "Das geladene Bulletin ist nicht mehr gültig. Aktuelles Bulletin laden."))
+                reasons.append(Reason(verdict: .caution, text: "Das geladene Bulletin gilt nicht für diesen Zeitpunkt. Aktuelles Bulletin laden, das neue erscheint täglich um 17 Uhr."))
             }
         } else {
             reasons.append(Reason(verdict: .caution, text: "Kein Lawinenbulletin geladen. Beurteilung nur nach Gelände."))
