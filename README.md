@@ -1,6 +1,6 @@
 # SkiNavi
 
-iOS App für Skitourengänger in der Region Stoos und Fronalpstock. Sie zeigt echte Skitourenrouten auf der swisstopo Winterkarte, bewertet jede Tour mit einer Ampel anhand von SLF Lawinenbulletin, Wetterprognose und Hangneigung und warnt während der Tour per Sprachansage vor kritischen Hängen.
+Web App und iOS App für Skitourengänger in der Region Stoos und Fronalpstock. Sie zeigt echte Skitourenrouten auf der swisstopo Winterkarte, bewertet jede Tour mit einer Ampel anhand von SLF Lawinenbulletin, Wetterprognose und Hangneigung und warnt während der Tour per Sprachansage vor kritischen Hängen.
 
 > Die Ampel ist eine Planungshilfe. Sie ersetzt weder das vollständige Lawinenbulletin noch die Beurteilung vor Ort, Ausbildung und Notfallausrüstung.
 
@@ -8,6 +8,7 @@ iOS App für Skitourengänger in der Region Stoos und Fronalpstock. Sie zeigt ec
 
 | Ordner | Inhalt |
 |---|---|
+| `web/` | Web App (PWA) für das iPhone ohne Mac: Leaflet Karte, gleiche Bewertungslogik in `web/js/core.js`, Tests in `web/test/`. Wird über GitHub Pages veröffentlicht. |
 | `SkiNaviCore/` | Swift Paket ohne UI: Datenmodelle, SLF CAAML Parser, Open Meteo, Bewertungslogik, Routenfortschritt. Mit Tests. |
 | `SkiNaviApp/` | SwiftUI App: Karte (MapKit mit swisstopo Kacheln), Tourenliste, Ampel, Navigation mit GPS oder Simulation. |
 | `data/tours-stoos.json` | 11 Skitouren mit Stichproben alle 60 m: Höhe, Hangneigung, Exposition. |
@@ -15,7 +16,23 @@ iOS App für Skitourengänger in der Region Stoos und Fronalpstock. Sie zeigt ec
 | `prototype/` | Klickbarer Web Prototyp (fiktives Gebiet) als Referenz für Abläufe und Design. |
 | `docs/` | Anforderungen, Bewertungsmodell und offene Punkte. |
 
-## Starten auf dem Mac
+## Web App auf dem iPhone
+
+1. Auf GitHub unter *Settings > Pages* bei *Source* «GitHub Actions» wählen. Mit dem kostenlosen GitHub Konto muss das Repo dafür öffentlich sein, mit GitHub Pro geht es auch privat. Die Seite selbst ist in beiden Fällen für alle erreichbar, die die Adresse kennen.
+2. Nach jedem Push auf `main` (Änderungen in `web/` oder `data/`) testet und veröffentlicht die Action «Web App auf GitHub Pages» die App unter `https://skruff80.github.io/skinavi-ios/`.
+3. Die Adresse in Safari öffnen, «Teilen» und «Zum Home Bildschirm» wählen.
+
+Lokal testen:
+
+```bash
+cp data/tours-stoos.json web/data/   # einmalig, web/data ist ignoriert
+python3 -m http.server -d web 8000   # dann http://localhost:8000
+node --test web/test/core.test.mjs
+```
+
+Einschränkungen gegenüber der nativen App: GPS und Warnungen nur bei offener App und eingeschaltetem Bildschirm (die App hält den Bildschirm während der Tour wach). Karten werden beim Anschauen gespeichert und sind danach auch ohne Netz verfügbar.
+
+## Native iOS App auf dem Mac
 
 Voraussetzungen: Xcode 16 oder neuer, [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 

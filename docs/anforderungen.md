@@ -28,8 +28,12 @@ Vor einer Veröffentlichung klären, ob dieser Unterschied für Nutzer genügt.
 | A9 | Warnregion pro Tour aus SLF Regionsgeometrien statt fest CH-2133 | offen |
 | A10 | Navigation im Hintergrund bei gesperrtem Bildschirm | offen |
 | A11 | Eigenes Backend als Zwischenspeicher für Bulletin und Wetter | offen, vor Livegang Pflicht |
+| A12 | Web App (PWA) mit gleichem Funktionsumfang, installierbar über «Zum Home Bildschirm» | umgesetzt |
+| A13 | Web App offline: App, Tourendaten und angeschaute Kartenkacheln gespeichert, letztes Bulletin und Wetter als Rückfall | umgesetzt |
 
 ## Bewertungsmodell
+
+Umgesetzt in `SkiNaviCore` (Swift) und `web/js/core.js` (JavaScript). Änderungen immer in beiden Umsetzungen und Tests nachführen.
 
 Pro Stichprobe (alle 60 m):
 
@@ -67,3 +71,6 @@ Die Neigung wird über drei Stichproben mit dem Median geglättet, damit einzeln
 | 08.12.2026 | MapKit mit swisstopo Kacheln statt MapLibre | Keine externe Abhängigkeit, schneller Start. Wechsel auf MapLibre prüfen, falls Android dazukommt oder Vektorkarten nötig werden. |
 | 08.12.2026 | Bewertungslogik in eigenem Swift Paket | Testbar ohne App, später auf anderen Plattformen nutzbar |
 | 08.12.2026 | Xcode Projekt mit XcodeGen | Keine Merge Konflikte in der Projektdatei |
+| 08.12.2026 | Zusätzlich Web App auf GitHub Pages, vorerst Hauptweg für die private Nutzung | Kein Mac und kein Apple Developer Programm nötig. Native App bleibt für Warnungen bei gesperrtem Bildschirm. |
+| 08.12.2026 | Bewertungslogik doppelt (Swift und JavaScript) mit identischen Tests | Web App braucht die Logik im Browser. Beide Umsetzungen laufen gegen dieselben Fixtures. |
+| 08.12.2026 | Aufbau angelehnt an verbreitete Lawinen Apps (Karte im Zentrum, Tabs, Bulletin mit Gefahrensymbolen), eigenes Erscheinungsbild | Vertraute Bedienung, aber keine Verwechslung mit einem offiziellen SLF Angebot |

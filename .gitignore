@@ -6,3 +6,4 @@ DerivedData/
 .build/
 .swiftpm/
 tools/.cache/
+web/data/
